@@ -13,6 +13,11 @@ namespace GestionEntreprise
 
         //  VARIABLES GLOBALES
 
+        // Mémoriser la dernière position chargée avec succès.
+        private int dernierePositionValide = 0;
+
+        // Indiquer si le dernier chargement a réussi.
+        private bool chargementReussi = false;
 
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
@@ -26,9 +31,13 @@ namespace GestionEntreprise
         // Empêcher plusieurs chargements simultanés.
         private bool chargementEnCours = false;
 
+        // Délégué permettant de mémoriser la méthode
+        // de chargement de la table ou de la relation actuelle.
+        private Func<Task>? rechargerDonnees;
+
 
         //  CONSTRUCTEUR
-   
+
 
         public Form1()
         {
@@ -58,7 +67,7 @@ namespace GestionEntreprise
 
 
         //  TEST DE CONNEXION À POSTGRESQL
- 
+
 
         private async Task TesterConnexionAsync()
         {
@@ -130,7 +139,7 @@ namespace GestionEntreprise
 
 
         //  MÉTHODE COMMUNE DE CHARGEMENT
-    
+
 
         private async Task ChargerDonneesAsync<T>(
             Func<ApplicationDbContext, IQueryable<T>> creerRequete)
@@ -138,6 +147,9 @@ namespace GestionEntreprise
             // Empêcher plusieurs chargements simultanés.
             if (chargementEnCours)
                 return;
+            // Considérer le chargement comme non réussi
+            // tant que les données ne sont pas complètement chargées.
+            chargementReussi = false;
 
             try
             {
@@ -184,17 +196,51 @@ namespace GestionEntreprise
                     // Afficher les données récupérées.
                     dgvDonnees.DataSource = donnees;
 
-                    // Afficher le nombre d'enregistrements.
+                    // Calculer la position du premier enregistrement affiché.
+                    int debut = donnees.Count == 0 ? 0 : positionActuelle + 1;
+
+                    // Calculer la position du dernier enregistrement affiché.
+                    int fin = donnees.Count == 0 ? 0 : positionActuelle + donnees.Count;
+
+                    // Calculer le numéro du bloc actuel.
+                    int blocActuel = donnees.Count == 0 ? 0 : (positionActuelle / tailleBloc) + 1;
+
+                    // Calculer le nombre total de blocs.
+                    int totalBlocs = (int)Math.Ceiling(
+                        (double)totalEnregistrements / tailleBloc);
+
+                    // Afficher les informations de navigation.
                     lblEnregistrement.Text =
-                        $"Enregistrements : {donnees.Count} / {totalEnregistrements}";
+                        $"Enregistrements : {debut} à {fin} / {totalEnregistrements}" +
+                        $" | Bloc : {blocActuel}/{totalBlocs}";
 
                     lblChargement.Text = "Chargement terminé";
+
+                    // Mémoriser la requête de la table ou de la relation actuelle
+                    // afin de pouvoir recharger ses données pendant la navigation.
+                    rechargerDonnees = () => ChargerDonneesAsync(creerRequete);
+                    // Mémoriser la requête chargée avec succès.
+                    rechargerDonnees = () => ChargerDonneesAsync(creerRequete);
+
+                    // Sauvegarder la dernière position valide.
+                    dernierePositionValide = positionActuelle;
+
+                    // Confirmer que le chargement a réussi.
+                    chargementReussi = true;
                 }
             }
             catch (Exception ex)
             {
-                lblChargement.Text = "Erreur";
+                // Restaurer la dernière position valide.
+                positionActuelle = dernierePositionValide;
 
+                // Indiquer que le chargement a échoué.
+                chargementReussi = false;
+
+                // Afficher l'état du chargement.
+                lblChargement.Text = "Erreur de chargement";
+
+                // Afficher les détails de l'erreur.
                 MessageBox.Show(
                     ex.Message,
                     "Erreur de chargement",
@@ -216,9 +262,9 @@ namespace GestionEntreprise
         }
 
 
-    
+
         //  TABLE DÉPARTEMENTS
-       
+
 
         private async void btnDepartements_Click(
             object sender, EventArgs e)
@@ -258,9 +304,9 @@ namespace GestionEntreprise
         }
 
 
-      
+
         //  TABLE PROJETS
-    
+
 
         private async void btnProjet_Click(
             object sender, EventArgs e)
@@ -274,7 +320,7 @@ namespace GestionEntreprise
 
 
         //  TABLE RÔLES
-    
+
 
         private async void btnRole_Click(
             object sender, EventArgs e)
@@ -287,7 +333,7 @@ namespace GestionEntreprise
         }
 
         //  TABLE EMPLOYÉS-PROJETS
-     
+
 
         private async void btnEmployesProjets_Click(
             object sender, EventArgs e)
@@ -335,9 +381,9 @@ namespace GestionEntreprise
         }
 
 
-  
+
         //  RELATION EMPLOYÉS / PROJETS
-       
+
 
         private async void btnRelationEmployesProjets_Click_1(
             object sender, EventArgs e)
@@ -374,7 +420,7 @@ namespace GestionEntreprise
 
 
         // RELATION PROJETS / RÔLES
-    
+
 
         private async void btnRelationProjetsRoles_Click_1(
             object sender, EventArgs e)
@@ -411,19 +457,179 @@ namespace GestionEntreprise
         }
 
 
-    
+
         //  AUTRES ÉVÉNEMENTS DU DESIGNER
-    
 
 
-        private void btnPremierBloc_Click(object sender, EventArgs e)
+
+
+        // Méthode permettant de sélectionner un enregistrement
+        // dans le tableau à partir de son index.
+        private void SelectionnerEnregistrement(int index)
         {
+            // Vérifier que l'index correspond à une ligne existante.
+            if (index < 0 || index >= dgvDonnees.Rows.Count)
+                return;
 
+            // Désélectionner les anciennes lignes.
+            dgvDonnees.ClearSelection();
+
+            // Définir la cellule active.
+            dgvDonnees.CurrentCell = dgvDonnees.Rows[index].Cells[0];
+
+            // Sélectionner la ligne demandée.
+            dgvDonnees.Rows[index].Selected = true;
+
+            // Faire défiler le tableau jusqu'à la ligne sélectionnée.
+            dgvDonnees.FirstDisplayedScrollingRowIndex = index;
         }
 
-        private void btnBlocPrecedent_Click(object sender, EventArgs e)
-        {
 
+        private async void btnPremierBloc_Click(object sender, EventArgs e)
+        {
+            // Vérifier qu'une table ou une relation est sélectionnée
+            // et qu'aucun chargement n'est en cours.
+            if (rechargerDonnees == null || chargementEnCours)
+                return;
+
+            // Revenir à la position du premier bloc.
+            positionActuelle = 0;
+
+            // Recharger les données du premier bloc.
+            await rechargerDonnees();
+        }
+
+        private async void btnBlocPrecedent_Click(object sender, EventArgs e)
+        {
+            // Vérifier qu'une table ou une relation est sélectionnée
+            // et qu'aucun chargement n'est en cours.
+            if (rechargerDonnees == null || chargementEnCours)
+                return;
+
+            // Vérifier que nous ne sommes pas au premier bloc.
+            if (positionActuelle > 0)
+            {
+                // Reculer de 10 000 enregistrements
+                // sans dépasser la position minimale de 0.
+                positionActuelle = Math.Max(0, positionActuelle - tailleBloc);
+
+                // Recharger les données du bloc précédent.
+                await rechargerDonnees();
+            }
+        }
+
+        private async void btnPrecedent_Click(object sender, EventArgs e)
+        {
+            // Vérifier qu'une table ou une relation est sélectionnée
+            // et qu'aucun chargement n'est en cours.
+            if (rechargerDonnees == null || chargementEnCours)
+                return;
+
+            // Vérifier qu'un enregistrement est sélectionné.
+            if (dgvDonnees.CurrentRow == null)
+                return;
+
+            // Récupérer l'index de l'enregistrement actuel.
+            int index = dgvDonnees.CurrentRow.Index;
+
+            // Vérifier qu'il existe un enregistrement précédent
+            // dans le bloc actuel.
+            if (index > 0)
+            {
+                // Reculer d'un seul enregistrement.
+                SelectionnerEnregistrement(index - 1);
+            }
+            else if (positionActuelle > 0)
+            {
+                // Revenir au bloc précédent.
+                positionActuelle = Math.Max(0, positionActuelle - tailleBloc);
+
+                // Recharger les données du bloc précédent.
+                await rechargerDonnees();
+
+                // Sélectionner la dernière ligne uniquement
+                // si le chargement a réussi.
+                if (chargementReussi)
+                {
+                    SelectionnerEnregistrement(dgvDonnees.Rows.Count - 1);
+                }
+            }
+        }
+
+        private async void btnSuivant_Click(object sender, EventArgs e)
+        {
+            // Vérifier qu'une table ou une relation est sélectionnée
+            // et qu'aucun chargement n'est en cours.
+            if (rechargerDonnees == null || chargementEnCours)
+                return;
+
+            // Vérifier qu'un enregistrement est sélectionné.
+            if (dgvDonnees.CurrentRow == null)
+                return;
+
+            // Récupérer l'index de l'enregistrement actuel.
+            int index = dgvDonnees.CurrentRow.Index;
+
+            // Vérifier qu'il existe un enregistrement suivant
+            // dans le bloc actuel.
+            if (index < dgvDonnees.Rows.Count - 1)
+            {
+                // Avancer d'un seul enregistrement.
+                SelectionnerEnregistrement(index + 1);
+            }
+            else if (positionActuelle + tailleBloc < totalEnregistrements)
+            {
+                // Avancer vers le bloc suivant.
+                positionActuelle += tailleBloc;
+
+                // Recharger les données du bloc suivant.
+                // Recharger les données du bloc suivant.
+                await rechargerDonnees();
+
+                // Sélectionner la première ligne uniquement
+                // si le chargement a réussi.
+                if (chargementReussi)
+                {
+                    SelectionnerEnregistrement(0);
+                }
+            }
+        }
+
+        private async void btnBlocSuivant_Click(object sender, EventArgs e)
+        {
+            // Vérifier qu'une table ou une relation est sélectionnée
+            // et qu'aucun chargement n'est en cours.
+            if (rechargerDonnees == null || chargementEnCours)
+                return;
+
+            // Vérifier qu'il existe un bloc suivant.
+            if (positionActuelle + tailleBloc < totalEnregistrements)
+            {
+                // Avancer de 10 000 enregistrements.
+                positionActuelle += tailleBloc;
+
+                // Recharger les données du bloc suivant.
+                await rechargerDonnees();
+            }
+        }
+
+        private async void btnDernierBloc_Click(object sender, EventArgs e)
+        {
+            // Vérifier qu'une table ou une relation est sélectionnée
+            // et qu'aucun chargement n'est en cours.
+            if (rechargerDonnees == null || chargementEnCours)
+                return;
+
+            // Vérifier que la table contient des enregistrements.
+            if (totalEnregistrements > 0)
+            {
+                // Calculer la position du dernier bloc.
+                positionActuelle =
+                    ((totalEnregistrements - 1) / tailleBloc) * tailleBloc;
+
+                // Recharger les données du dernier bloc.
+                await rechargerDonnees();
+            }
         }
     }
 }
