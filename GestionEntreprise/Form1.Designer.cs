@@ -31,7 +31,7 @@
             DataGridViewCellStyle dataGridViewCellStyle1 = new DataGridViewCellStyle();
             DataGridViewCellStyle dataGridViewCellStyle2 = new DataGridViewCellStyle();
             pnlMenu = new Panel();
-            button3 = new Button();
+            btnRelationProjetsRoles = new Button();
             btnEmployesDepartements = new Button();
             btnRelationEmployesProjets = new Button();
             label1 = new Label();
@@ -68,7 +68,7 @@
             // pnlMenu
             // 
             pnlMenu.BackColor = Color.MidnightBlue;
-            pnlMenu.Controls.Add(button3);
+            pnlMenu.Controls.Add(btnRelationProjetsRoles);
             pnlMenu.Controls.Add(btnEmployesDepartements);
             pnlMenu.Controls.Add(btnRelationEmployesProjets);
             pnlMenu.Controls.Add(label1);
@@ -87,17 +87,18 @@
             pnlMenu.Size = new Size(300, 917);
             pnlMenu.TabIndex = 0;
             // 
-            // button3
+            // btnRelationProjetsRoles
             // 
-            button3.BackColor = Color.Linen;
-            button3.FlatStyle = FlatStyle.Flat;
-            button3.ForeColor = Color.MidnightBlue;
-            button3.Location = new Point(15, 637);
-            button3.Name = "button3";
-            button3.Size = new Size(247, 43);
-            button3.TabIndex = 11;
-            button3.Text = "Projets / Roles";
-            button3.UseVisualStyleBackColor = false;
+            btnRelationProjetsRoles.BackColor = Color.Linen;
+            btnRelationProjetsRoles.FlatStyle = FlatStyle.Flat;
+            btnRelationProjetsRoles.ForeColor = Color.MidnightBlue;
+            btnRelationProjetsRoles.Location = new Point(15, 637);
+            btnRelationProjetsRoles.Name = "btnRelationProjetsRoles";
+            btnRelationProjetsRoles.Size = new Size(247, 43);
+            btnRelationProjetsRoles.TabIndex = 11;
+            btnRelationProjetsRoles.Text = "Projets / Roles";
+            btnRelationProjetsRoles.UseVisualStyleBackColor = false;
+            btnRelationProjetsRoles.Click += btnRelationProjetsRoles_Click_1;
             // 
             // btnEmployesDepartements
             // 
@@ -111,6 +112,7 @@
             btnEmployesDepartements.Text = "Employés / Départements";
             btnEmployesDepartements.TextAlign = ContentAlignment.MiddleLeft;
             btnEmployesDepartements.UseVisualStyleBackColor = false;
+            btnEmployesDepartements.Click += btnEmployesDepartements_Click_1;
             // 
             // btnRelationEmployesProjets
             // 
@@ -123,6 +125,7 @@
             btnRelationEmployesProjets.TabIndex = 9;
             btnRelationEmployesProjets.Text = "Employés / projets";
             btnRelationEmployesProjets.UseVisualStyleBackColor = false;
+            btnRelationEmployesProjets.Click += btnRelationEmployesProjets_Click_1;
             // 
             // label1
             // 
@@ -134,7 +137,6 @@
             label1.Size = new Size(123, 30);
             label1.TabIndex = 8;
             label1.Text = "RELATIONS";
-            label1.Click += label1_Click;
             // 
             // btnEmployesProjets
             // 
@@ -291,7 +293,7 @@
             dgvDonnees.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             dgvDonnees.BackgroundColor = Color.LightGray;
             dgvDonnees.BorderStyle = BorderStyle.None;
-            dataGridViewCellStyle1.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            dataGridViewCellStyle1.Alignment = DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle1.BackColor = SystemColors.MenuHighlight;
             dataGridViewCellStyle1.Font = new Font("Segoe UI", 10F);
             dataGridViewCellStyle1.ForeColor = SystemColors.WindowText;
@@ -300,7 +302,6 @@
             dataGridViewCellStyle1.WrapMode = DataGridViewTriState.True;
             dgvDonnees.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
             dgvDonnees.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvDonnees.ColumnHeadersVisible = false;
             dataGridViewCellStyle2.Alignment = DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle2.BackColor = SystemColors.ActiveCaption;
             dataGridViewCellStyle2.Font = new Font("Segoe UI", 10F);
@@ -418,6 +419,7 @@
             btnBlocPrecedent.TabIndex = 2;
             btnBlocPrecedent.Text = "<<";
             btnBlocPrecedent.UseVisualStyleBackColor = true;
+            btnBlocPrecedent.Click += btnBlocPrecedent_Click;
             // 
             // btnPrecedent
             // 
@@ -438,6 +440,7 @@
             btnPremierBloc.TabIndex = 0;
             btnPremierBloc.Text = "|<";
             btnPremierBloc.UseVisualStyleBackColor = true;
+            btnPremierBloc.Click += btnPremierBloc_Click;
             // 
             // Form1
             // 
@@ -479,7 +482,8 @@
         private Label label1;
         private Button btnEmployesDepartements;
         private Button btnRelationEmployesProjets;
-        private Button button3;
+        private Button btnRelationProjetsRoles;
+        private Button btnRelationEmployes;
         private Button btnEnregistrer;
         private Button btnSupprimer;
         private Button btnModifier;
