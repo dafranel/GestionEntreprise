@@ -462,7 +462,7 @@ namespace GestionEntreprise
             }
         }
         //  RELATION EMPLOYÉS / PROJETS
-        private async void btnRelationEmployesProjets_Click_1( object sender, EventArgs e)
+        private async void btnRelationEmployesProjets_Click_1(object sender, EventArgs e)
         {
             positionActuelle = 0;
 
@@ -488,14 +488,14 @@ namespace GestionEntreprise
         }
 
         // Ancien événement conservé pour le Designer.
-        private void btnRelationEmployesProjets_Click( object sender, EventArgs e)
+        private void btnRelationEmployesProjets_Click(object sender, EventArgs e)
         {
             btnRelationEmployesProjets_Click_1(sender, e);
         }
 
         // RELATION PROJETS / RÔLES
 
-        private async void btnRelationProjetsRoles_Click_1( object sender, EventArgs e)
+        private async void btnRelationProjetsRoles_Click_1(object sender, EventArgs e)
         {
             positionActuelle = 0;
 
@@ -526,6 +526,42 @@ namespace GestionEntreprise
                 // Trier les résultats.
                 .OrderBy(p => p.IdProjet)
                 .ThenBy(p => p.IdRole));
+        }
+
+        // RELATION EMPLOYÉS / DÉPARTEMENTS
+
+        private async void btnEmployesDepartements_Click_1(object sender, EventArgs e)
+        {
+            // Empêche plusieurs chargements simultanés.
+            if (chargementEnCours)
+                return;
+
+            // Revient au premier bloc.
+            positionActuelle = 0;
+
+            // Charge la relation Employés-Départements.
+            await ChargerDonneesAsync(db => db.Employes
+                .AsNoTracking()
+                .OrderBy(e => e.IdEmploye)
+                .Select(e => new
+                {
+                    e.IdEmploye,
+                    e.Prenom,
+                    e.Nom,
+                    e.DateEmbauche,
+                    e.DateFinEmploi,
+                    e.Salaire,
+
+                    Departement = e.Departement != null
+                        ? e.Departement.NomDepartement
+                        : "Sans département"
+                }));
+
+            // Indique qu'une relation est affichée.
+            if (chargementReussi)
+            {
+                tableActuelle = "relation_employes_departements";
+            }
         }
 
         //  AUTRES ÉVÉNEMENTS DU DESIGNER
@@ -1854,5 +1890,7 @@ namespace GestionEntreprise
                 dgvDonnees.Columns["Departement"].Visible = false;
             }
         }
+
+
     }
 }
