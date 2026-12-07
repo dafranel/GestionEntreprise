@@ -36,6 +36,9 @@ namespace GestionEntreprise
         // Liste des nouveaux rôles en attente d'enregistrement.
         private List<Role> rolesAjoutes = new List<Role>();
 
+        // Liste des associations en attente d'enregistrement.
+        private List<EmployeProjet> employesProjetsAjoutes = new List<EmployeProjet>();
+
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
 
@@ -237,6 +240,19 @@ namespace GestionEntreprise
                         }
                     }
 
+                    // Masque les propriétés de navigation des associations.
+                    if (typeof(T) == typeof(EmployeProjet))
+                    {
+                        if (dgvDonnees.Columns.Contains("Employe"))
+                            dgvDonnees.Columns["Employe"].Visible = false;
+
+                        if (dgvDonnees.Columns.Contains("Projet"))
+                            dgvDonnees.Columns["Projet"].Visible = false;
+
+                        if (dgvDonnees.Columns.Contains("Role"))
+                            dgvDonnees.Columns["Role"].Visible = false;
+                    }
+
                     // Calculer la position du premier enregistrement affiché.
                     int debut = donnees.Count == 0 ? 0 : positionActuelle + 1;
 
@@ -405,58 +421,48 @@ namespace GestionEntreprise
         //  TABLE EMPLOYÉS-PROJETS
 
 
-        private async void btnEmployesProjets_Click(
+        private void btnEmployesProjets_Click(
             object sender, EventArgs e)
         {
-            positionActuelle = 0;
-
-            await ChargerDonneesAsync(db => db.EmployesProjets
-                .AsNoTracking()
-                .OrderBy(ep => ep.IdEmploye)
-                .ThenBy(ep => ep.IdProjet)
-                .Select(ep => new
-                {
-                    ep.IdEmploye,
-                    ep.IdProjet,
-                    ep.IdRole
-                }));
+            btnEmployesProjets_Click_1(sender, e);
         }
 
 
         //  RELATION EMPLOYÉS / DÉPARTEMENTS
 
-
-        private async void btnEmployesDepartements_Click_1(
-            object sender, EventArgs e)
+        private async void btnEmployesProjets_Click_1(object sender, EventArgs e)
         {
+            // Empêche plusieurs chargements simultanés.
+            if (chargementEnCours)
+                return;
+
+            // Revient au premier bloc.
             positionActuelle = 0;
 
-            await ChargerDonneesAsync(db => db.Employes
+            // Charge les associations depuis PostgreSQL.
+            await ChargerDonneesAsync(db => db.EmployesProjets
                 .AsNoTracking()
-                .OrderBy(e => e.IdEmploye)
-                .Select(e => new
-                {
-                    e.IdEmploye,
-                    e.Prenom,
-                    e.Nom,
-                    e.DateEmbauche,
-                    e.DateFinEmploi,
-                    e.Salaire,
+                .OrderBy(ep => ep.IdEmploye)
+                .ThenBy(ep => ep.IdProjet));
 
-                    // Afficher le nom du département.
-                    Departement = e.Departement != null
-                        ? e.Departement.NomDepartement
-                        : "Sans département"
-                }));
+            // Mémorise la table si le chargement a réussi.
+            if (chargementReussi)
+            {
+                tableActuelle = "employes_projets";
+
+                // Masque les propriétés de navigation.
+                if (dgvDonnees.Columns.Contains("Employe"))
+                    dgvDonnees.Columns["Employe"].Visible = false;
+
+                if (dgvDonnees.Columns.Contains("Projet"))
+                    dgvDonnees.Columns["Projet"].Visible = false;
+
+                if (dgvDonnees.Columns.Contains("Role"))
+                    dgvDonnees.Columns["Role"].Visible = false;
+            }
         }
-
-
-
         //  RELATION EMPLOYÉS / PROJETS
-
-
-        private async void btnRelationEmployesProjets_Click_1(
-            object sender, EventArgs e)
+        private async void btnRelationEmployesProjets_Click_1( object sender, EventArgs e)
         {
             positionActuelle = 0;
 
@@ -482,18 +488,14 @@ namespace GestionEntreprise
         }
 
         // Ancien événement conservé pour le Designer.
-        private void btnRelationEmployesProjets_Click(
-            object sender, EventArgs e)
+        private void btnRelationEmployesProjets_Click( object sender, EventArgs e)
         {
             btnRelationEmployesProjets_Click_1(sender, e);
         }
 
-
         // RELATION PROJETS / RÔLES
 
-
-        private async void btnRelationProjetsRoles_Click_1(
-            object sender, EventArgs e)
+        private async void btnRelationProjetsRoles_Click_1( object sender, EventArgs e)
         {
             positionActuelle = 0;
 
@@ -526,12 +528,7 @@ namespace GestionEntreprise
                 .ThenBy(p => p.IdRole));
         }
 
-
-
         //  AUTRES ÉVÉNEMENTS DU DESIGNER
-
-
-
 
         // Méthode permettant de sélectionner un enregistrement
         // dans le tableau à partir de son index.
@@ -707,6 +704,105 @@ namespace GestionEntreprise
             // Empêche l'ajout pendant le chargement des données.
             if (chargementEnCours)
             {
+                return;
+            }
+
+
+            // ==========================================
+            // AJOUT D'UNE ASSOCIATION EMPLOYÉ-PROJET
+            // ==========================================
+
+            if (tableActuelle == "employes_projets" &&
+                dgvDonnees.DataSource is List<EmployeProjet>)
+            {
+                // Ouvre le formulaire de saisie.
+                using (FormSaisie formulaire =
+                    new FormSaisie("employes_projets"))
+                {
+                    // Vérifie si le formulaire a été validé.
+                    if (formulaire.ShowDialog(this) == DialogResult.OK)
+                    {
+                        // Récupère la nouvelle association.
+                        EmployeProjet nouvelleAssociation =
+                            formulaire.RecupererEmployeProjet();
+
+                        try
+                        {
+                            // Active l'indicateur de chargement.
+                            chargementEnCours = true;
+                            pnlMenu.Enabled = false;
+                            prgChargement.Visible = true;
+                            lblChargement.Text = "Vérification...";
+
+                            // Vérifie si l'association existe déjà.
+                            if (await EmployeProjetExisteAsync(
+                                nouvelleAssociation.IdEmploye,
+                                nouvelleAssociation.IdProjet))
+                            {
+                                MessageBox.Show(
+                                    "Cet employé est déjà associé à ce projet.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Vérifie si l'association existe dans la liste temporaire.
+                            if (employesProjetsAjoutes.Any(ep =>
+                                ep.IdEmploye == nouvelleAssociation.IdEmploye &&
+                                ep.IdProjet == nouvelleAssociation.IdProjet))
+                            {
+                                MessageBox.Show(
+                                    "Cette association est déjà en attente d'enregistrement.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Ajoute l'association dans la liste temporaire.
+                            employesProjetsAjoutes.Add(nouvelleAssociation);
+
+                            // Actualise le tableau des associations.
+                            AfficherEmployesProjetsAjoutes();
+
+                            // Informe l'utilisateur.
+                            MessageBox.Show(
+                                "Association ajoutée temporairement.",
+                                "Ajout réussi",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            // Affiche les erreurs rencontrées.
+                            MessageBox.Show(
+                                ex.Message,
+                                "Erreur de vérification",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error
+                            );
+                        }
+                        finally
+                        {
+                            // Rétablit l'état normal de l'interface.
+                            chargementEnCours = false;
+                            pnlMenu.Enabled = true;
+                            prgChargement.Visible = false;
+
+                            // Affiche le nombre d'associations en attente.
+                            lblChargement.Text = "Ajouts en attente : " +
+                                employesProjetsAjoutes.Count;
+                        }
+                    }
+                }
+
+                // Empêche l'exécution du code des autres tables.
                 return;
             }
 
@@ -1163,6 +1259,26 @@ namespace GestionEntreprise
             }
         }
 
+        // Vérifie si une association existe déjà dans PostgreSQL.
+        private async Task<bool> EmployeProjetExisteAsync(
+            int idEmploye, int idProjet)
+        {
+            // Prépare les options de connexion.
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>()
+                .Options;
+
+            // Ouvre le contexte de la base de données.
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie la clé primaire composée.
+                return await db.EmployesProjets.AnyAsync(
+                    ep => ep.IdEmploye == idEmploye &&
+                          ep.IdProjet == idProjet
+                );
+            }
+        }
+
 
         private void AfficherDepartementsAjoutes()
         {
@@ -1309,14 +1425,64 @@ namespace GestionEntreprise
             }
         }
 
+        // Affiche les associations ajoutées temporairement.
+        private void AfficherEmployesProjetsAjoutes()
+        {
+            // Vérifie que la bonne table est sélectionnée.
+            if (tableActuelle != "employes_projets")
+                return;
+
+            // Récupère les associations actuellement affichées.
+            if (dgvDonnees.DataSource is List<EmployeProjet> associations)
+            {
+                // Retire les associations temporaires déjà affichées.
+                List<EmployeProjet> listeAffichage = associations
+                    .Where(ep => !employesProjetsAjoutes.Contains(ep))
+                    .ToList();
+
+                // Place les nouvelles associations au début du tableau.
+                listeAffichage.InsertRange(0, employesProjetsAjoutes);
+
+                // Respecte la limite de 10 000 enregistrements.
+                listeAffichage = listeAffichage
+                    .Take(tailleBloc)
+                    .ToList();
+
+                // Actualise le DataGridView.
+                dgvDonnees.DataSource = null;
+                dgvDonnees.DataSource = listeAffichage;
+
+                // Masque les propriétés de navigation.
+                if (dgvDonnees.Columns.Contains("Employe"))
+                    dgvDonnees.Columns["Employe"].Visible = false;
+
+                if (dgvDonnees.Columns.Contains("Projet"))
+                    dgvDonnees.Columns["Projet"].Visible = false;
+
+                if (dgvDonnees.Columns.Contains("Role"))
+                    dgvDonnees.Columns["Role"].Visible = false;
+
+                // Sélectionne la dernière association ajoutée.
+                SelectionnerEnregistrement(
+                    Math.Min(employesProjetsAjoutes.Count,
+                             listeAffichage.Count) - 1
+                );
+
+                // Affiche le nombre d'associations en attente.
+                lblChargement.Text = "Ajouts en attente : " +
+                    employesProjetsAjoutes.Count;
+            }
+        }
+
         // Vérifie si des modifications sont en attente.
         private bool VerifierModificationsEnAttente()
         {
-            // Vérifie si des ajouts ne sont pas encore enregistrés.
+            // Vérifie les modifications en attente dans les cinq tables.
             if (departementsAjoutes.Count > 0 ||
                 employesAjoutes.Count > 0 ||
                 projetsAjoutes.Count > 0 ||
-                rolesAjoutes.Count > 0)
+                rolesAjoutes.Count > 0 ||
+                employesProjetsAjoutes.Count > 0)
             {
                 MessageBox.Show(
                     "Vous avez des modifications non enregistrées.\n\n" +
@@ -1329,7 +1495,7 @@ namespace GestionEntreprise
                 return false;
             }
 
-            // Autorise la poursuite si aucune modification n'est en attente.
+            // Autorise la poursuite.
             return true;
         }
 
@@ -1350,7 +1516,8 @@ namespace GestionEntreprise
             if (departementsAjoutes.Count > 0 ||
                 employesAjoutes.Count > 0 ||
                 projetsAjoutes.Count > 0 ||
-                rolesAjoutes.Count > 0)
+                rolesAjoutes.Count > 0 ||
+                employesProjetsAjoutes.Count > 0)
             {
                 // Demande une confirmation à l'utilisateur.
                 DialogResult resultat = MessageBox.Show(
@@ -1380,7 +1547,8 @@ namespace GestionEntreprise
             if (departementsAjoutes.Count == 0 &&
                 employesAjoutes.Count == 0 &&
                 projetsAjoutes.Count == 0 &&
-                rolesAjoutes.Count == 0)
+                rolesAjoutes.Count == 0 &&
+                employesProjetsAjoutes.Count == 0)
             {
                 MessageBox.Show(
                     "Aucune modification à enregistrer.",
@@ -1519,6 +1687,55 @@ namespace GestionEntreprise
                         }
                     }
 
+
+                    // Vérifie les associations avant leur enregistrement.
+                    foreach (var association in employesProjetsAjoutes)
+                    {
+                        // Vérifie si l'association existe déjà.
+                        bool existe = await db.EmployesProjets.AnyAsync(ep =>
+                            ep.IdEmploye == association.IdEmploye &&
+                            ep.IdProjet == association.IdProjet);
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Cette association existe déjà."
+                            );
+                        }
+
+                        // Vérifie si l'employé existe.
+                        bool employeExiste = await db.Employes.AnyAsync(e =>
+                            e.IdEmploye == association.IdEmploye);
+
+                        if (!employeExiste)
+                        {
+                            throw new InvalidOperationException(
+                                "L'employé sélectionné n'existe plus."
+                            );
+                        }
+
+                        // Vérifie si le projet existe.
+                        bool projetExiste = await db.Projets.AnyAsync(p =>
+                            p.IdProjet == association.IdProjet);
+
+                        if (!projetExiste)
+                        {
+                            throw new InvalidOperationException(
+                                "Le projet sélectionné n'existe plus."
+                            );
+                        }
+
+                        // Vérifie si le rôle existe.
+                        bool roleExiste = await db.Roles.AnyAsync(r =>
+                            r.IdRole == association.IdRole);
+
+                        if (!roleExiste)
+                        {
+                            throw new InvalidOperationException(
+                                "Le rôle sélectionné n'existe plus."
+                            );
+                        }
+                    }
                     // Prépare l'insertion des départements.
                     db.Departements.AddRange(nouveauxDepartements);
 
@@ -1567,6 +1784,19 @@ namespace GestionEntreprise
                     // Ajoute les rôles au contexte Entity Framework.
                     db.Roles.AddRange(nouveauxRoles);
 
+                    // Prépare les nouvelles associations.
+                    var nouvellesAssociations = employesProjetsAjoutes
+                        .Select(ep => new EmployeProjet
+                        {
+                            IdEmploye = ep.IdEmploye,
+                            IdProjet = ep.IdProjet,
+                            IdRole = ep.IdRole
+                        })
+                        .ToList();
+
+                    // Ajoute les associations au contexte Entity Framework.
+                    db.EmployesProjets.AddRange(nouvellesAssociations);
+
                     // ENREGISTREMENT DANS POSTGRESQL
 
                     await db.SaveChangesAsync();
@@ -1577,6 +1807,7 @@ namespace GestionEntreprise
                 employesAjoutes.Clear();
                 projetsAjoutes.Clear();
                 rolesAjoutes.Clear();
+                employesProjetsAjoutes.Clear();
 
                 // Informe l'utilisateur.
                 lblChargement.Text = "Enregistrement réussi";

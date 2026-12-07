@@ -56,6 +56,19 @@ namespace GestionEntreprise
         // Champ permettant de saisir le nom du projet.
         private TextBox txtNomProjet = new TextBox();
 
+        // ==========================================
+        // CHAMPS DE SAISIE DES EMPLOYÉS-PROJETS
+        // ==========================================
+
+        // Permet de sélectionner un employé.
+        private ComboBox cbEmploye = new ComboBox();
+
+        // Permet de sélectionner un projet.
+        private ComboBox cbProjet = new ComboBox();
+
+        // Permet de sélectionner un rôle.
+        private ComboBox cbRole = new ComboBox();
+
         // Champ permettant de sélectionner la date de début.
         private DateTimePicker dtpDateDebut = new DateTimePicker();
 
@@ -103,11 +116,18 @@ namespace GestionEntreprise
             // Génère les champs de saisie.
             GenererChamps();
 
-            // Charge les départements si la table Employés est sélectionnée.
+            // Charge les départements pour les employés.
             if (tableActuelle == "employes")
             {
                 Shown += async (sender, e) =>
                     await ChargerDepartementsAsync();
+            }
+
+            // Charge les listes pour les associations.
+            else if (tableActuelle == "employes_projets")
+            {
+                Shown += async (sender, e) =>
+                    await ChargerEmployesProjetsAsync();
             }
         }
 
@@ -232,6 +252,18 @@ namespace GestionEntreprise
             txtNomRole.MaxLength = 255;
         }
 
+        private void ConfigurerChampsEmployesProjets()
+        {
+            // Empêche la saisie manuelle d'un employé.
+            cbEmploye.DropDownStyle = ComboBoxStyle.DropDownList;
+
+            // Empêche la saisie manuelle d'un projet.
+            cbProjet.DropDownStyle = ComboBoxStyle.DropDownList;
+
+            // Empêche la saisie manuelle d'un rôle.
+            cbRole.DropDownStyle = ComboBoxStyle.DropDownList;
+        }
+
         private async Task ChargerDepartementsAsync()
         {
             try
@@ -291,6 +323,113 @@ namespace GestionEntreprise
             {
                 // Réactive la liste déroulante.
                 cbDepartement.Enabled = true;
+            }
+        }
+
+        // Charge les employés, les projets et les rôles.
+        private async Task ChargerEmployesProjetsAsync()
+        {
+            try
+            {
+                // Désactive les contrôles pendant le chargement.
+                cbEmploye.Enabled = false;
+                cbProjet.Enabled = false;
+                cbRole.Enabled = false;
+                btnValider.Enabled = false;
+
+                // Prépare les options de connexion.
+                var options =
+                    new DbContextOptionsBuilder<ApplicationDbContext>()
+                    .Options;
+
+                // Ouvre le contexte de la base de données.
+                using (var db = new ApplicationDbContext(options))
+                {
+                    // ==========================================
+                    // CHARGEMENT DES EMPLOYÉS
+                    // ==========================================
+
+                    // Récupère les employés par ordre alphabétique.
+                    var employes = await db.Employes
+                        .AsNoTracking()
+                        .OrderBy(e => e.Nom)
+                        .ThenBy(e => e.Prenom)
+                        .Select(e => new
+                        {
+                            e.IdEmploye,
+
+                            // Combine l'identifiant, le prénom et le nom.
+                            NomComplet = e.IdEmploye + " - " +
+                                         e.Prenom + " " + e.Nom
+                        })
+                        .ToListAsync();
+
+                    // Configure la liste des employés.
+                    cbEmploye.DisplayMember = "NomComplet";
+                    cbEmploye.ValueMember = "IdEmploye";
+                    cbEmploye.DataSource = employes;
+
+                    // Aucun employé sélectionné par défaut.
+                    cbEmploye.SelectedIndex = -1;
+
+
+                    // ==========================================
+                    // CHARGEMENT DES PROJETS
+                    // ==========================================
+
+                    // Récupère les projets par ordre alphabétique.
+                    var projets = await db.Projets
+                        .AsNoTracking()
+                        .OrderBy(p => p.NomProjet)
+                        .ToListAsync();
+
+                    // Configure la liste des projets.
+                    cbProjet.DisplayMember = "NomProjet";
+                    cbProjet.ValueMember = "IdProjet";
+                    cbProjet.DataSource = projets;
+
+                    // Aucun projet sélectionné par défaut.
+                    cbProjet.SelectedIndex = -1;
+
+
+                    // ==========================================
+                    // CHARGEMENT DES RÔLES
+                    // ==========================================
+
+                    // Récupère les rôles par ordre alphabétique.
+                    var roles = await db.Roles
+                        .AsNoTracking()
+                        .OrderBy(r => r.NomRole)
+                        .ToListAsync();
+
+                    // Configure la liste des rôles.
+                    cbRole.DisplayMember = "NomRole";
+                    cbRole.ValueMember = "IdRole";
+                    cbRole.DataSource = roles;
+
+                    // Aucun rôle sélectionné par défaut.
+                    cbRole.SelectedIndex = -1;
+
+                    // Autorise la validation.
+                    btnValider.Enabled = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                // Affiche les erreurs de chargement.
+                MessageBox.Show(
+                    ex.Message,
+                    "Erreur de chargement",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+            finally
+            {
+                // Réactive les listes déroulantes.
+                cbEmploye.Enabled = true;
+                cbProjet.Enabled = true;
+                cbRole.Enabled = true;
             }
         }
 
@@ -358,7 +497,6 @@ namespace GestionEntreprise
 
                     break;
 
-
                 case "projets":
 
                     // Configure les contrôles des projets.
@@ -402,6 +540,22 @@ namespace GestionEntreprise
                     AjouterChamp("Identifiant :", txtIdRole);
 
                     AjouterChamp("Nom du rôle :", txtNomRole);
+
+                    break;
+
+                case "employes_projets":
+
+                    // Configure les listes déroulantes.
+                    ConfigurerChampsEmployesProjets();
+
+                    // Ajoute la liste des employés.
+                    AjouterChamp("Employé :", cbEmploye);
+
+                    // Ajoute la liste des projets.
+                    AjouterChamp("Projet :", cbProjet);
+
+                    // Ajoute la liste des rôles.
+                    AjouterChamp("Rôle :", cbRole);
 
                     break;
             }
@@ -533,6 +687,55 @@ namespace GestionEntreprise
             return true;
         }
 
+        // Vérifie les informations de l'association Employé-Projet.
+        private bool ValiderEmployeProjet()
+        {
+            // Vérifie qu'un employé valide est sélectionné.
+            if (!(cbEmploye.SelectedValue is int))
+            {
+                MessageBox.Show(
+                    "Veuillez sélectionner un employé.",
+                    "Sélection obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                cbEmploye.Focus();
+                return false;
+            }
+
+            // Vérifie qu'un projet valide est sélectionné.
+            if (!(cbProjet.SelectedValue is int))
+            {
+                MessageBox.Show(
+                    "Veuillez sélectionner un projet.",
+                    "Sélection obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                cbProjet.Focus();
+                return false;
+            }
+
+            // Vérifie qu'un rôle valide est sélectionné.
+            if (!(cbRole.SelectedValue is int))
+            {
+                MessageBox.Show(
+                    "Veuillez sélectionner un rôle.",
+                    "Sélection obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                cbRole.Focus();
+                return false;
+            }
+
+            // Toutes les sélections sont valides.
+            return true;
+        }
+
         private void btnValider_Click(object sender, EventArgs e)
         {
             // VALIDATION DES DÉPARTEMENTS
@@ -602,6 +805,25 @@ namespace GestionEntreprise
             {
                 // Vérifie les informations du rôle.
                 if (!ValiderRole())
+                {
+                    return;
+                }
+
+                // Confirme la validation du formulaire.
+                DialogResult = DialogResult.OK;
+
+                // Ferme le formulaire.
+                Close();
+            }
+
+            // ==========================================
+            // VALIDATION DES EMPLOYÉS-PROJETS
+            // ==========================================
+
+            else if (tableActuelle == "employes_projets")
+            {
+                // Vérifie les trois sélections.
+                if (!ValiderEmployeProjet())
                 {
                     return;
                 }
@@ -690,5 +912,25 @@ namespace GestionEntreprise
             // Retourne le rôle créé.
             return role;
         }
+        // Récupère les informations de l'association Employé-Projet.
+        public EmployeProjet RecupererEmployeProjet()
+        {
+            // Crée un nouvel objet EmployeProjet.
+            EmployeProjet employeProjet = new EmployeProjet
+            {
+                // Récupère l'identifiant de l'employé sélectionné.
+                IdEmploye = (int)cbEmploye.SelectedValue!,
+
+                // Récupère l'identifiant du projet sélectionné.
+                IdProjet = (int)cbProjet.SelectedValue!,
+
+                // Récupère l'identifiant du rôle sélectionné.
+                IdRole = (int)cbRole.SelectedValue!
+            };
+
+            // Retourne l'association créée.
+            return employeProjet;
+        }
+
     }
 }
