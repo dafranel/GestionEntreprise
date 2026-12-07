@@ -7,6 +7,12 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using GestionEntreprise.Donnees;
+using GestionEntreprise.Models;
+using Microsoft.EntityFrameworkCore;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 using System;
 using System.Windows.Forms;
@@ -24,6 +30,29 @@ namespace GestionEntreprise
 
         // Champ permettant de saisir le nom du département.
         private TextBox txtNomDepartement = new TextBox();
+
+        // CHAMPS DE SAISIE DES EMPLOYÉS
+
+        // Permet de saisir le prénom de l'employé.
+        private TextBox txtPrenom = new TextBox();
+
+        // Permet de saisir le nom de l'employé.
+        private TextBox txtNom = new TextBox();
+
+        // Permet de sélectionner la date d'embauche.
+        private DateTimePicker dtpDateEmbauche = new DateTimePicker();
+
+        // Permet de sélectionner la date de fin d'emploi.
+        private DateTimePicker dtpDateFinEmploi = new DateTimePicker();
+
+        // Permet de sélectionner un département.
+        private ComboBox cbDepartement = new ComboBox();
+
+        // Permet de saisir le salaire.
+        private NumericUpDown nudSalaire = new NumericUpDown();
+
+        // Indique si un salaire doit être renseigné.
+        private CheckBox chkSalaire = new CheckBox();
 
 
         // Permet à Form1 de récupérer le nom du département saisi.
@@ -50,14 +79,21 @@ namespace GestionEntreprise
 
         public FormSaisie(string table) : this()
         {
-            // Récupère le nom de la table sélectionnée.
+            // Mémorise la table sélectionnée.
             tableActuelle = table;
 
-            // Modifie le titre du formulaire.
+            // Affiche le titre du formulaire.
             lblTitre.Text = "Ajouter : " + tableActuelle;
 
-            // Génère automatiquement les champs de saisie.
+            // Génère les champs de saisie.
             GenererChamps();
+
+            // Charge les départements si la table Employés est sélectionnée.
+            if (tableActuelle == "employes")
+            {
+                Shown += async (sender, e) =>
+                    await ChargerDepartementsAsync();
+            }
         }
 
         // ==========================================
@@ -98,6 +134,119 @@ namespace GestionEntreprise
             tlpChamps.Controls.Add(champ, 1, ligne);
         }
 
+        private void ConfigurerChampsEmployes()
+        {
+            // Limite le prénom à 255 caractères.
+            txtPrenom.MaxLength = 255;
+
+            // Limite le nom à 255 caractères.
+            txtNom.MaxLength = 255;
+
+            // Configure la date d'embauche.
+            dtpDateEmbauche.Format = DateTimePickerFormat.Short;
+            dtpDateEmbauche.Value = DateTime.Today;
+
+            // Configure la date de fin d'emploi.
+            dtpDateFinEmploi.Format = DateTimePickerFormat.Short;
+
+            // Affiche une case à cocher pour rendre la date facultative.
+            dtpDateFinEmploi.ShowCheckBox = true;
+
+            // La date de fin d'emploi est absente par défaut.
+            dtpDateFinEmploi.Checked = false;
+
+            // Empêche la saisie manuelle d'un département.
+            cbDepartement.DropDownStyle = ComboBoxStyle.DropDownList;
+
+            // Configure le salaire avec deux chiffres après la virgule.
+            nudSalaire.DecimalPlaces = 2;
+
+            // Définit le salaire minimum.
+            nudSalaire.Minimum = 0;
+
+            // Définit le salaire maximum selon NUMERIC(12,2).
+            nudSalaire.Maximum = 9999999999.99m;
+
+            // Affiche le séparateur des milliers.
+            nudSalaire.ThousandsSeparator = true;
+
+            // Désactive la saisie du salaire par défaut.
+            nudSalaire.Enabled = false;
+
+            // Configure la case à cocher du salaire.
+            chkSalaire.Text = "Renseigner le salaire";
+            chkSalaire.AutoSize = true;
+            chkSalaire.Checked = false;
+
+            // Active le champ salaire lorsque la case est cochée.
+            chkSalaire.CheckedChanged += (sender, e) =>
+            {
+                nudSalaire.Enabled = chkSalaire.Checked;
+            };
+        }
+
+        private async Task ChargerDepartementsAsync()
+        {
+            try
+            {
+                // Désactive la liste pendant le chargement.
+                cbDepartement.Enabled = false;
+                btnValider.Enabled = false;
+
+                // Prépare les options de connexion.
+                var options =
+                    new DbContextOptionsBuilder<ApplicationDbContext>()
+                    .Options;
+
+                // Ouvre le contexte de la base de données.
+                using (var db = new ApplicationDbContext(options))
+                {
+                    // Récupère les départements par ordre alphabétique.
+                    var departements = await db.Departements
+                        .AsNoTracking()
+                        .OrderBy(d => d.NomDepartement)
+                        .ToListAsync();
+
+                    // Ajoute une option pour les employés sans département.
+                    departements.Insert(0, new Departement
+                    {
+                        IdDepartement = 0,
+                        NomDepartement = "Sans département"
+                    });
+
+                    // Indique le texte visible dans la liste.
+                    cbDepartement.DisplayMember = "NomDepartement";
+
+                    // Indique la valeur associée à chaque département.
+                    cbDepartement.ValueMember = "IdDepartement";
+
+                    // Remplit la liste déroulante.
+                    cbDepartement.DataSource = departements;
+
+                    // Sélectionne "Sans département" par défaut.
+                    cbDepartement.SelectedIndex = 0;
+
+                    // Autorise la validation après le chargement.
+                    btnValider.Enabled = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                // Informe l'utilisateur en cas d'erreur.
+                MessageBox.Show(
+                    ex.Message,
+                    "Erreur de chargement des départements",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
+            finally
+            {
+                // Réactive la liste déroulante.
+                cbDepartement.Enabled = true;
+            }
+        }
+
         private void GenererChamps()
         {
             // Vide le tableau des champs de saisie.
@@ -131,18 +280,112 @@ namespace GestionEntreprise
                     AjouterChamp("Nom du département :", txtNomDepartement);
 
                     break;
+
+                case "employes":
+
+                    // Configure les contrôles des employés.
+                    ConfigurerChampsEmployes();
+
+                    // Crée le champ de l'identifiant automatique.
+                    TextBox txtIdEmploye = new TextBox();
+
+                    txtIdEmploye.Text = "Automatique";
+                    txtIdEmploye.ReadOnly = true;
+
+                    // Ajoute les différents champs au formulaire.
+                    AjouterChamp("Identifiant :", txtIdEmploye);
+
+                    AjouterChamp("Prénom :", txtPrenom);
+
+                    AjouterChamp("Nom :", txtNom);
+
+                    AjouterChamp("Date d'embauche :", dtpDateEmbauche);
+
+                    AjouterChamp("Date de fin d'emploi :", dtpDateFinEmploi);
+
+                    AjouterChamp("Département :", cbDepartement);
+
+                    AjouterChamp("Salaire facultatif :", chkSalaire);
+
+                    AjouterChamp("Salaire :", nudSalaire);
+
+                    break;
             }
+        }
+
+        private bool ValiderEmploye()
+        {
+            // Vérifie que le prénom est renseigné.
+            if (string.IsNullOrWhiteSpace(txtPrenom.Text))
+            {
+                MessageBox.Show(
+                    "Veuillez saisir le prénom.",
+                    "Champ obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                txtPrenom.Focus();
+                return false;
+            }
+
+            // Vérifie que le nom est renseigné.
+            if (string.IsNullOrWhiteSpace(txtNom.Text))
+            {
+                MessageBox.Show(
+                    "Veuillez saisir le nom.",
+                    "Champ obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                txtNom.Focus();
+                return false;
+            }
+
+            // Vérifie la cohérence des dates.
+            if (dtpDateFinEmploi.Checked &&
+                dtpDateFinEmploi.Value.Date < dtpDateEmbauche.Value.Date)
+            {
+                MessageBox.Show(
+                    "La date de fin d'emploi ne peut pas être " +
+                    "antérieure à la date d'embauche.",
+                    "Date incorrecte",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                dtpDateFinEmploi.Focus();
+                return false;
+            }
+
+            // Vérifie qu'un élément de la liste est sélectionné.
+            if (cbDepartement.SelectedIndex == -1)
+            {
+                MessageBox.Show(
+                    "Veuillez sélectionner un département ou Sans département.",
+                    "Sélection obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                cbDepartement.Focus();
+                return false;
+            }
+
+            // Toutes les vérifications sont réussies.
+            return true;
         }
 
         private void btnValider_Click(object sender, EventArgs e)
         {
-            // Vérifie la table sélectionnée.
+            // VALIDATION DES DÉPARTEMENTS
+
             if (tableActuelle == "departements")
             {
-                // Vérifie que le nom du département n'est pas vide.
+                // Vérifie que le nom du département est renseigné.
                 if (string.IsNullOrWhiteSpace(txtNomDepartement.Text))
                 {
-                    // Affiche un message d'avertissement.
                     MessageBox.Show(
                         "Veuillez saisir le nom du département.",
                         "Champ obligatoire",
@@ -150,19 +393,71 @@ namespace GestionEntreprise
                         MessageBoxIcon.Warning
                     );
 
-                    // Replace le curseur dans le champ de saisie.
                     txtNomDepartement.Focus();
-
-                    // Empêche la fermeture du formulaire.
                     return;
                 }
 
-                // Confirme que la saisie est valide.
+                // Confirme la validation.
                 DialogResult = DialogResult.OK;
 
                 // Ferme le formulaire.
                 Close();
             }
+
+            // VALIDATION DES EMPLOYÉS
+
+            else if (tableActuelle == "employes")
+            {
+                // Vérifie les informations saisies.
+                if (!ValiderEmploye())
+                {
+                    return;
+                }
+
+                // Confirme la validation.
+                DialogResult = DialogResult.OK;
+
+                // Ferme le formulaire.
+                Close();
+            }
+        }
+
+        public Employe RecupererEmploye()
+        {
+            // Récupère l'identifiant du département sélectionné.
+            int idDepartement = (int)cbDepartement.SelectedValue;
+
+            // Crée un objet Employe avec les informations saisies.
+            Employe employe = new Employe
+            {
+                // Récupère le prénom sans les espaces inutiles.
+                Prenom = txtPrenom.Text.Trim(),
+
+                // Récupère le nom sans les espaces inutiles.
+                Nom = txtNom.Text.Trim(),
+
+                // Convertit la date d'embauche en DateOnly.
+                DateEmbauche = DateOnly.FromDateTime(
+                    dtpDateEmbauche.Value),
+
+                // Récupère la date de fin uniquement si elle est cochée.
+                DateFinEmploi = dtpDateFinEmploi.Checked
+                    ? DateOnly.FromDateTime(dtpDateFinEmploi.Value)
+                    : null,
+
+                // Utilise null si aucun département n'est sélectionné.
+                IdDepartement = idDepartement == 0
+                    ? null
+                    : idDepartement,
+
+                // Récupère le salaire uniquement si la case est cochée.
+                Salaire = chkSalaire.Checked
+                    ? nudSalaire.Value
+                    : null
+            };
+
+            // Retourne l'employé créé.
+            return employe;
         }
     }
 }

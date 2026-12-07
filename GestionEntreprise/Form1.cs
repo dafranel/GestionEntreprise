@@ -26,6 +26,8 @@ namespace GestionEntreprise
 
         // Contient les nouveaux départements non encore enregistrés.
         private List<Departement> departementsAjoutes = new List<Departement>();
+        // Liste des nouveaux employés en attente d'enregistrement.
+        private List<Employe> employesAjoutes = new List<Employe>();
 
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
@@ -70,6 +72,9 @@ namespace GestionEntreprise
             // de la fenêtre principale.
             Shown += async (sender, e) =>
                 await TesterConnexionAsync();
+
+            // Vérifier les modifications avant la fermeture.
+            FormClosing += Form1_FormClosing;
         }
 
 
@@ -155,6 +160,18 @@ namespace GestionEntreprise
             // Empêcher plusieurs chargements simultanés.
             if (chargementEnCours)
                 return;
+
+            // Vérifier si des modifications sont en attente.
+            if (!VerifierModificationsEnAttente())
+            {
+                // Restaurer la dernière position valide.
+                positionActuelle = dernierePositionValide;
+
+                // Indiquer que le chargement n'a pas été effectué.
+                chargementReussi = false;
+
+                return;
+            }
             // Considérer le chargement comme non réussi
             // tant que les données ne sont pas complètement chargées.
             chargementReussi = false;
@@ -224,7 +241,7 @@ namespace GestionEntreprise
 
                     lblChargement.Text = "Chargement terminé";
 
-                 
+
                     // Mémoriser la requête chargée avec succès.
                     rechargerDonnees = () => ChargerDonneesAsync(creerRequete);
 
@@ -294,24 +311,31 @@ namespace GestionEntreprise
         //  TABLE EMPLOYÉS
 
 
-        private async void btnEmployes_Click(
-            object sender, EventArgs e)
+        private async void btnEmployes_Click(object sender, EventArgs e)
         {
+            // Empêche un nouveau chargement pendant une opération.
+            if (chargementEnCours)
+                return;
+
+            // Revient au premier bloc.
             positionActuelle = 0;
 
+            // Charge les employés depuis PostgreSQL.
             await ChargerDonneesAsync(db => db.Employes
                 .AsNoTracking()
-                .OrderBy(e => e.IdEmploye)
-                .Select(e => new
+                .OrderBy(e => e.IdEmploye));
+
+            // Mémorise la table si le chargement a réussi.
+            if (chargementReussi)
+            {
+                tableActuelle = "employes";
+
+                // Masque la propriété de navigation Departement.
+                if (dgvDonnees.Columns.Contains("Departement"))
                 {
-                    e.IdEmploye,
-                    e.Prenom,
-                    e.Nom,
-                    e.DateEmbauche,
-                    e.DateFinEmploi,
-                    e.IdDepartement,
-                    e.Salaire
-                }));
+                    dgvDonnees.Columns["Departement"].Visible = false;
+                }
+            }
         }
 
 
@@ -651,11 +675,109 @@ namespace GestionEntreprise
                 return;
             }
 
+            // AJOUT D'UN EMPLOYÉ
+
+            if (tableActuelle == "employes" &&
+                dgvDonnees.DataSource is List<Employe>)
+            {
+                // Ouvre le formulaire de saisie des employés.
+                using (FormSaisie formulaire = new FormSaisie("employes"))
+                {
+                    // Vérifie si l'utilisateur a validé le formulaire.
+                    if (formulaire.ShowDialog(this) == DialogResult.OK)
+                    {
+                        // Récupère les informations de l'employé.
+                        Employe nouvelEmploye = formulaire.RecupererEmploye();
+
+                        try
+                        {
+                            // Indique qu'une vérification est en cours.
+                            chargementEnCours = true;
+                            pnlMenu.Enabled = false;
+                            prgChargement.Visible = true;
+                            lblChargement.Text = "Vérification...";
+
+                            // Vérifie si l'employé existe déjà.
+                            if (await EmployeExisteAsync(
+                                nouvelEmploye.Prenom,
+                                nouvelEmploye.Nom))
+                            {
+                                MessageBox.Show(
+                                    "Cet employé existe déjà.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Vérifie si l'employé existe déjà dans la liste temporaire.
+                            if (employesAjoutes.Any(e =>
+                                e.Prenom.Equals(nouvelEmploye.Prenom,
+                                    StringComparison.OrdinalIgnoreCase) &&
+                                e.Nom.Equals(nouvelEmploye.Nom,
+                                    StringComparison.OrdinalIgnoreCase)))
+                            {
+                                MessageBox.Show(
+                                    "Cet employé est déjà en attente d'enregistrement.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Ajoute l'employé dans la liste temporaire.
+                            employesAjoutes.Add(nouvelEmploye);
+
+                            // Actualise l'affichage du DataGridView.
+                            AfficherEmployesAjoutes();
+
+                            // Informe l'utilisateur.
+                            MessageBox.Show(
+                                "Employé ajouté temporairement.",
+                                "Ajout réussi",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            // Affiche une éventuelle erreur.
+                            MessageBox.Show(
+                                ex.Message,
+                                "Erreur de vérification",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error
+                            );
+                        }
+                        finally
+                        {
+                            // Rétablit le fonctionnement normal de l'interface.
+                            chargementEnCours = false;
+                            pnlMenu.Enabled = true;
+                            prgChargement.Visible = false;
+                            // Affiche le nombre d'employés en attente.
+                            lblChargement.Text = "Ajouts en attente : "
+                                + employesAjoutes.Count;
+                        }
+                    }
+                }
+
+                // Termine la méthode pour ne pas exécuter
+                // le code réservé aux départements.
+                return;
+            }
+
             // Vérifie qu'une table est sélectionnée.
-            if (string.IsNullOrEmpty(tableActuelle))
+            // Vérifie que la table Départements est réellement affichée.
+            if (tableActuelle != "departements" ||
+                !(dgvDonnees.DataSource is List<Departement>))
             {
                 MessageBox.Show(
-                    "Veuillez sélectionner une table.",
+                    "Veuillez sélectionner la table Départements.",
                     "Ajout impossible",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -678,6 +800,17 @@ namespace GestionEntreprise
 
                         try
                         {
+                            // Empêche les opérations simultanées.
+                            chargementEnCours = true;
+
+                            // Désactive le menu des tables.
+                            pnlMenu.Enabled = false;
+
+                            // Affiche la barre de chargement.
+                            prgChargement.Visible = true;
+
+                            lblChargement.Text = "Vérification...";
+
                             // Vérifie si le département existe déjà.
                             if (await DepartementExisteAsync(nom))
                             {
@@ -727,6 +860,22 @@ namespace GestionEntreprise
                                 MessageBoxIcon.Error
                             );
                         }
+
+                        finally
+                        {
+                            // Autorise de nouveau les opérations.
+                            chargementEnCours = false;
+
+                            // Réactive le menu.
+                            pnlMenu.Enabled = true;
+
+                            // Masque la barre de chargement.
+                            prgChargement.Visible = false;
+
+                            // Affiche le nombre d'ajouts en attente.
+                            lblChargement.Text = "Ajouts en attente : "
+                                + departementsAjoutes.Count;
+                        }
                     }
                 }
             }
@@ -746,6 +895,22 @@ namespace GestionEntreprise
             }
         }
 
+        private async Task<bool> EmployeExisteAsync(string prenom, string nom)
+        {
+            // Prépare les options de connexion.
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .Options;
+
+            // Ouvre la connexion à PostgreSQL.
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si un employé possède déjà
+                // le même prénom et le même nom.
+                return await db.Employes.AnyAsync(e =>
+                    e.Prenom.ToLower() == prenom.ToLower() &&
+                    e.Nom.ToLower() == nom.ToLower());
+            }
+        }
         private void AfficherDepartementsAjoutes()
         {
             // Vérifie que la table Départements est sélectionnée.
@@ -772,6 +937,240 @@ namespace GestionEntreprise
                 // Affiche le nombre d'ajouts en attente.
                 lblChargement.Text = "Ajouts en attente : "
                     + departementsAjoutes.Count;
+            }
+        }
+
+
+        private void AfficherEmployesAjoutes()
+        {
+            // Vérifie que la table actuelle est celle des employés.
+            if (tableActuelle != "employes")
+                return;
+
+            // Récupère les employés actuellement affichés.
+            if (dgvDonnees.DataSource is List<Employe> employes)
+            {
+                // Retire les ajouts temporaires déjà affichés.
+                List<Employe> listeAffichage = employes
+                    .Where(e => !employesAjoutes.Contains(e))
+                    .ToList();
+
+                // Ajoute les nouveaux employés au début de la liste.
+                listeAffichage.InsertRange(0, employesAjoutes);
+
+                // Respecte la limite de 10 000 enregistrements.
+                listeAffichage = listeAffichage
+                    .Take(tailleBloc)
+                    .ToList();
+
+                // Actualise le contenu du DataGridView.
+                dgvDonnees.DataSource = null;
+                dgvDonnees.DataSource = listeAffichage;
+
+                // Masque la propriété de navigation Departement.
+                if (dgvDonnees.Columns.Contains("Departement"))
+                {
+                    dgvDonnees.Columns["Departement"].Visible = false;
+                }
+
+                // Sélectionne le dernier employé ajouté.
+                SelectionnerEnregistrement(
+                    Math.Min(employesAjoutes.Count, listeAffichage.Count) - 1);
+
+                // Affiche le nombre d'ajouts en attente.
+                lblChargement.Text = "Ajouts en attente : "
+                    + employesAjoutes.Count;
+            }
+        }
+
+        // Vérifie si des modifications sont en attente.
+        private bool VerifierModificationsEnAttente()
+        {
+            // Vérifie si la liste temporaire contient des départements.
+            if (departementsAjoutes.Count > 0)
+            {
+                // Informe l'utilisateur.
+                MessageBox.Show(
+                    "Vous avez des modifications non enregistrées.\n\n" +
+                    "Veuillez enregistrer vos modifications avant de continuer.",
+                    "Modifications en attente",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                // Empêche le changement de table.
+                return false;
+            }
+
+            // Autorise le changement de table.
+            return true;
+        }
+
+
+        // Vérifie les modifications avant de fermer l'application.
+        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            // Empêche la fermeture pendant un chargement.
+            if (chargementEnCours)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            // Vérifie si des départements sont en attente.
+            // Vérifie si des ajouts sont en attente.
+            if (departementsAjoutes.Count > 0 || employesAjoutes.Count > 0)
+            {
+                // Demande une confirmation à l'utilisateur.
+                DialogResult resultat = MessageBox.Show(
+                    "Vous avez des modifications non enregistrées.\n\n" +
+                    "Voulez-vous quitter sans enregistrer ?",
+                    "Confirmation de fermeture",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2
+                );
+
+                // Annule la fermeture si l'utilisateur refuse.
+                if (resultat == DialogResult.No)
+                {
+                    e.Cancel = true;
+                }
+            }
+        }
+
+        private async void btnEnregistrer_Click(object sender, EventArgs e)
+        {
+            // Empêche plusieurs opérations simultanées.
+            if (chargementEnCours)
+                return;
+
+            // Vérifie si des modifications sont en attente.
+            if (departementsAjoutes.Count == 0 &&
+                employesAjoutes.Count == 0)
+            {
+                MessageBox.Show(
+                    "Aucune modification à enregistrer.",
+                    "Information",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+
+                return;
+            }
+
+            // Demande une confirmation avant l'enregistrement.
+            DialogResult resultat = MessageBox.Show(
+                "Voulez-vous enregistrer les modifications ?",
+                "Confirmation",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2
+            );
+
+            // Annule l'opération si l'utilisateur répond Non.
+            if (resultat != DialogResult.Yes)
+                return;
+
+            try
+            {
+                // Indique qu'un enregistrement est en cours.
+                chargementEnCours = true;
+                pnlMenu.Enabled = false;
+                prgChargement.Visible = true;
+                lblChargement.Text = "Enregistrement...";
+
+                // Prépare les options de connexion.
+                var options =
+                    new DbContextOptionsBuilder<ApplicationDbContext>()
+                    .Options;
+
+                // Ouvre le contexte de la base de données.
+                using (var db = new ApplicationDbContext(options))
+                {
+                    // ENREGISTREMENT DES DÉPARTEMENTS
+
+                    var nouveauxDepartements = departementsAjoutes
+                        .Select(d => new Departement
+                        {
+                            NomDepartement = d.NomDepartement
+                        })
+                        .ToList();
+
+                    // Prépare l'insertion des départements.
+                    db.Departements.AddRange(nouveauxDepartements);
+
+
+                    // ENREGISTREMENT DES EMPLOYÉS
+
+                    var nouveauxEmployes = employesAjoutes
+                        .Select(e => new Employe
+                        {
+                            Prenom = e.Prenom,
+                            Nom = e.Nom,
+                            DateEmbauche = e.DateEmbauche,
+                            DateFinEmploi = e.DateFinEmploi,
+                            IdDepartement = e.IdDepartement,
+                            Salaire = e.Salaire
+                        })
+                        .ToList();
+
+                    // Prépare l'insertion des employés.
+                    db.Employes.AddRange(nouveauxEmployes);
+
+
+                    // ENREGISTREMENT DANS POSTGRESQL
+
+                    await db.SaveChangesAsync();
+                }
+
+                // Vide les listes après un enregistrement réussi.
+                departementsAjoutes.Clear();
+                employesAjoutes.Clear();
+
+                // Informe l'utilisateur.
+                lblChargement.Text = "Enregistrement réussi";
+
+                MessageBox.Show(
+                    "Les modifications ont été enregistrées.",
+                    "Succès",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information
+                );
+            }
+            catch (Exception ex)
+            {
+                // Affiche l'erreur sans supprimer les ajouts en attente.
+                lblChargement.Text = "Erreur d'enregistrement";
+
+                MessageBox.Show(
+                    ex.GetBaseException().Message,
+                    "Erreur d'enregistrement",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+
+                return;
+            }
+            finally
+            {
+                // Rétablit le fonctionnement normal de l'interface.
+                chargementEnCours = false;
+                pnlMenu.Enabled = true;
+                prgChargement.Visible = false;
+            }
+
+            // Recharge les données depuis PostgreSQL.
+            if (rechargerDonnees != null)
+            {
+                await rechargerDonnees();
+            }
+
+            // Masque la propriété de navigation des employés.
+            if (tableActuelle == "employes" &&
+                dgvDonnees.Columns.Contains("Departement"))
+            {
+                dgvDonnees.Columns["Departement"].Visible = false;
             }
         }
     }
