@@ -10,12 +10,7 @@ using System.Windows.Forms;
 using GestionEntreprise.Donnees;
 using GestionEntreprise.Models;
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 
-using System;
-using System.Windows.Forms;
 
 namespace GestionEntreprise
 {
@@ -53,6 +48,26 @@ namespace GestionEntreprise
 
         // Indique si un salaire doit être renseigné.
         private CheckBox chkSalaire = new CheckBox();
+
+        // ==========================================
+        // CHAMPS DE SAISIE DES PROJETS
+        // ==========================================
+
+        // Champ permettant de saisir le nom du projet.
+        private TextBox txtNomProjet = new TextBox();
+
+        // Champ permettant de sélectionner la date de début.
+        private DateTimePicker dtpDateDebut = new DateTimePicker();
+
+        // Champ permettant de sélectionner la date de fin.
+        private DateTimePicker dtpDateFin = new DateTimePicker();
+
+        // ==========================================
+        // CHAMPS DE SAISIE DES RÔLES
+        // ==========================================
+
+        // Champ permettant de saisir le nom du rôle.
+        private TextBox txtNomRole = new TextBox();
 
 
         // Permet à Form1 de récupérer le nom du département saisi.
@@ -185,6 +200,38 @@ namespace GestionEntreprise
             };
         }
 
+        private void ConfigurerChampsProjets()
+        {
+            // Limite le nom du projet à 255 caractères.
+            txtNomProjet.MaxLength = 255;
+
+            // Configure le format de la date de début.
+            dtpDateDebut.Format = DateTimePickerFormat.Short;
+
+            // Utilise la date du jour par défaut.
+            dtpDateDebut.Value = DateTime.Today;
+
+            // Configure le format de la date de fin.
+            dtpDateFin.Format = DateTimePickerFormat.Short;
+
+            // Utilise la date du jour par défaut.
+            dtpDateFin.Value = DateTime.Today;
+
+            // Affiche une case à cocher pour rendre
+            // la date de fin facultative.
+            dtpDateFin.ShowCheckBox = true;
+
+            // Décoche la date de fin par défaut.
+            dtpDateFin.Checked = false;
+        }
+
+        // Configure les champs de saisie des rôles.
+        private void ConfigurerChampsRoles()
+        {
+            // Limite le nom du rôle à 255 caractères.
+            txtNomRole.MaxLength = 255;
+        }
+
         private async Task ChargerDepartementsAsync()
         {
             try
@@ -310,6 +357,53 @@ namespace GestionEntreprise
                     AjouterChamp("Salaire :", nudSalaire);
 
                     break;
+
+
+                case "projets":
+
+                    // Configure les contrôles des projets.
+                    ConfigurerChampsProjets();
+
+                    // Crée le champ de l'identifiant.
+                    TextBox txtIdProjet = new TextBox();
+
+                    // Indique que l'identifiant sera généré automatiquement.
+                    txtIdProjet.Text = "Automatique";
+
+                    // Empêche la modification de l'identifiant.
+                    txtIdProjet.ReadOnly = true;
+
+                    // Ajoute les champs dans le formulaire.
+                    AjouterChamp("Identifiant :", txtIdProjet);
+
+                    AjouterChamp("Nom du projet :", txtNomProjet);
+
+                    AjouterChamp("Date de début :", dtpDateDebut);
+
+                    AjouterChamp("Date de fin :", dtpDateFin);
+
+                    break;
+
+                case "roles":
+
+                    // Configure les contrôles des rôles.
+                    ConfigurerChampsRoles();
+
+                    // Crée le champ de l'identifiant.
+                    TextBox txtIdRole = new TextBox();
+
+                    // Indique que l'identifiant sera automatique.
+                    txtIdRole.Text = "Automatique";
+
+                    // Empêche la modification de la clé primaire.
+                    txtIdRole.ReadOnly = true;
+
+                    // Ajoute les champs dans le formulaire.
+                    AjouterChamp("Identifiant :", txtIdRole);
+
+                    AjouterChamp("Nom du rôle :", txtNomRole);
+
+                    break;
             }
         }
 
@@ -377,6 +471,68 @@ namespace GestionEntreprise
             return true;
         }
 
+        private bool ValiderProjet()
+        {
+            // Vérifie que le nom du projet est renseigné.
+            if (string.IsNullOrWhiteSpace(txtNomProjet.Text))
+            {
+                MessageBox.Show(
+                    "Veuillez saisir le nom du projet.",
+                    "Champ obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                txtNomProjet.Focus();
+
+                return false;
+            }
+
+            // Vérifie la cohérence des dates du projet.
+            if (dtpDateFin.Checked &&
+                dtpDateFin.Value.Date < dtpDateDebut.Value.Date)
+            {
+                MessageBox.Show(
+                    "La date de fin ne peut pas être antérieure " +
+                    "à la date de début du projet.",
+                    "Date incorrecte",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                dtpDateFin.Focus();
+
+                return false;
+            }
+
+            // Toutes les informations sont valides.
+            return true;
+        }
+
+        private bool ValiderRole()
+        {
+            // Vérifie que le nom du rôle est renseigné.
+            if (string.IsNullOrWhiteSpace(txtNomRole.Text))
+            {
+                // Informe l'utilisateur.
+                MessageBox.Show(
+                    "Veuillez saisir le nom du rôle.",
+                    "Champ obligatoire",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                // Replace le curseur dans le champ de saisie.
+                txtNomRole.Focus();
+
+                // Indique que la validation a échoué.
+                return false;
+            }
+
+            // Toutes les informations sont valides.
+            return true;
+        }
+
         private void btnValider_Click(object sender, EventArgs e)
         {
             // VALIDATION DES DÉPARTEMENTS
@@ -420,12 +576,51 @@ namespace GestionEntreprise
                 // Ferme le formulaire.
                 Close();
             }
+
+            // VALIDATION DES PROJETS
+
+            else if (tableActuelle == "projets")
+            {
+                // Vérifie les informations du projet.
+                if (!ValiderProjet())
+                {
+                    return;
+                }
+
+                // Confirme la validation du formulaire.
+                DialogResult = DialogResult.OK;
+
+                // Ferme le formulaire.
+                Close();
+            }
+
+            // ==========================================
+            // VALIDATION DES RÔLES
+            // ==========================================
+
+            else if (tableActuelle == "roles")
+            {
+                // Vérifie les informations du rôle.
+                if (!ValiderRole())
+                {
+                    return;
+                }
+
+                // Confirme la validation du formulaire.
+                DialogResult = DialogResult.OK;
+
+                // Ferme le formulaire.
+                Close();
+            }
         }
 
         public Employe RecupererEmploye()
         {
             // Récupère l'identifiant du département sélectionné.
-            int idDepartement = (int)cbDepartement.SelectedValue;
+            int idDepartement = cbDepartement.SelectedValue is int id
+                ? id
+                : throw new InvalidOperationException(
+                    "Le département sélectionné est invalide.");
 
             // Crée un objet Employe avec les informations saisies.
             Employe employe = new Employe
@@ -458,6 +653,42 @@ namespace GestionEntreprise
 
             // Retourne l'employé créé.
             return employe;
+        }
+
+        // Récupère les informations saisies dans le formulaire.
+        public Projet RecupererProjet()
+        {
+            // Crée un nouvel objet Projet.
+            Projet projet = new Projet
+            {
+                // Récupère le nom du projet.
+                NomProjet = txtNomProjet.Text.Trim(),
+
+                // Récupère la date de début.
+                DateDebut = DateOnly.FromDateTime(dtpDateDebut.Value),
+
+                // Récupère la date de fin si elle est cochée.
+                DateFin = dtpDateFin.Checked
+                    ? DateOnly.FromDateTime(dtpDateFin.Value)
+                    : null
+            };
+
+            // Retourne le projet créé.
+            return projet;
+        }
+
+        // Récupère les informations du rôle saisies dans le formulaire.
+        public Role RecupererRole()
+        {
+            // Crée un nouvel objet Role.
+            Role role = new Role
+            {
+                // Récupère le nom sans les espaces inutiles.
+                NomRole = txtNomRole.Text.Trim()
+            };
+
+            // Retourne le rôle créé.
+            return role;
         }
     }
 }

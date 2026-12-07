@@ -26,8 +26,15 @@ namespace GestionEntreprise
 
         // Contient les nouveaux départements non encore enregistrés.
         private List<Departement> departementsAjoutes = new List<Departement>();
+
         // Liste des nouveaux employés en attente d'enregistrement.
         private List<Employe> employesAjoutes = new List<Employe>();
+
+        // Liste des nouveaux projets en attente d'enregistrement.
+        private List<Projet> projetsAjoutes = new List<Projet>();
+
+        // Liste des nouveaux rôles en attente d'enregistrement.
+        private List<Role> rolesAjoutes = new List<Role>();
 
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
@@ -221,6 +228,15 @@ namespace GestionEntreprise
                     // Afficher les données récupérées.
                     dgvDonnees.DataSource = donnees;
 
+                    // Masque la propriété de navigation des employés.
+                    if (typeof(T) == typeof(Employe))
+                    {
+                        if (dgvDonnees.Columns.Contains("Departement"))
+                        {
+                            dgvDonnees.Columns["Departement"].Visible = false;
+                        }
+                    }
+
                     // Calculer la position du premier enregistrement affiché.
                     int debut = donnees.Count == 0 ? 0 : positionActuelle + 1;
 
@@ -343,28 +359,47 @@ namespace GestionEntreprise
         //  TABLE PROJETS
 
 
-        private async void btnProjet_Click(
-            object sender, EventArgs e)
+        private async void btnProjet_Click(object sender, EventArgs e)
         {
+            // Empêche plusieurs chargements simultanés.
+            if (chargementEnCours)
+                return;
+
+            // Revient au premier bloc.
             positionActuelle = 0;
 
+            // Charge les projets par ordre d'identifiant.
             await ChargerDonneesAsync(db => db.Projets
                 .AsNoTracking()
                 .OrderBy(p => p.IdProjet));
+
+            // Mémorise la table si le chargement a réussi.
+            if (chargementReussi)
+            {
+                tableActuelle = "projets";
+            }
         }
 
 
-        //  TABLE RÔLES
-
-
-        private async void btnRole_Click(
-            object sender, EventArgs e)
+        private async void btnRole_Click(object sender, EventArgs e)
         {
+            // Empêche plusieurs chargements simultanés.
+            if (chargementEnCours)
+                return;
+
+            // Revient au premier bloc.
             positionActuelle = 0;
 
+            // Charge les rôles depuis PostgreSQL.
             await ChargerDonneesAsync(db => db.Roles
                 .AsNoTracking()
                 .OrderBy(r => r.IdRole));
+
+            // Mémorise la table si le chargement a réussi.
+            if (chargementReussi)
+            {
+                tableActuelle = "roles";
+            }
         }
 
         //  TABLE EMPLOYÉS-PROJETS
@@ -675,6 +710,190 @@ namespace GestionEntreprise
                 return;
             }
 
+
+            // ==========================================
+            // AJOUT D'UN RÔLE
+            // ==========================================
+
+            if (tableActuelle == "roles" &&
+                dgvDonnees.DataSource is List<Role>)
+            {
+                // Ouvre le formulaire de saisie.
+                using (FormSaisie formulaire = new FormSaisie("roles"))
+                {
+                    // Vérifie si le formulaire a été validé.
+                    if (formulaire.ShowDialog(this) == DialogResult.OK)
+                    {
+                        // Récupère le rôle saisi.
+                        Role nouveauRole = formulaire.RecupererRole();
+
+                        try
+                        {
+                            // Active l'indicateur de chargement.
+                            chargementEnCours = true;
+                            pnlMenu.Enabled = false;
+                            prgChargement.Visible = true;
+                            lblChargement.Text = "Vérification...";
+
+                            // Vérifie si le rôle existe déjà.
+                            if (await RoleExisteAsync(nouveauRole.NomRole))
+                            {
+                                MessageBox.Show(
+                                    "Ce rôle existe déjà.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Vérifie si le rôle existe déjà dans la liste temporaire.
+                            if (rolesAjoutes.Any(r => r.NomRole.Equals(
+                                nouveauRole.NomRole,
+                                StringComparison.OrdinalIgnoreCase)))
+                            {
+                                MessageBox.Show(
+                                    "Ce rôle est déjà en attente d'enregistrement.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Ajoute le nouveau rôle dans la liste temporaire.
+                            rolesAjoutes.Add(nouveauRole);
+
+                            // Actualise le tableau des rôles.
+                            AfficherRolesAjoutes();
+
+                            // Informe l'utilisateur.
+                            MessageBox.Show(
+                                "Rôle ajouté temporairement.",
+                                "Ajout réussi",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            // Affiche les erreurs rencontrées.
+                            MessageBox.Show(
+                                ex.Message,
+                                "Erreur de vérification",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error
+                            );
+                        }
+                        finally
+                        {
+                            // Rétablit l'état normal de l'interface.
+                            chargementEnCours = false;
+                            pnlMenu.Enabled = true;
+                            prgChargement.Visible = false;
+
+                            // Affiche le nombre de rôles en attente.
+                            lblChargement.Text = "Ajouts en attente : " + rolesAjoutes.Count;
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            // ==========================================
+            // AJOUT D'UN PROJET
+            // ==========================================
+
+            if (tableActuelle == "projets" &&
+                dgvDonnees.DataSource is List<Projet>)
+            {
+                // Ouvre le formulaire de saisie des projets.
+                using (FormSaisie formulaire = new FormSaisie("projets"))
+                {
+                    // Vérifie si l'utilisateur a validé le formulaire.
+                    if (formulaire.ShowDialog(this) == DialogResult.OK)
+                    {
+                        // Récupère les informations du projet.
+                        Projet nouveauProjet = formulaire.RecupererProjet();
+
+                        try
+                        {
+                            // Indique qu'une vérification est en cours.
+                            chargementEnCours = true;
+                            pnlMenu.Enabled = false;
+                            prgChargement.Visible = true;
+                            lblChargement.Text = "Vérification...";
+
+                            // Vérifie si le projet existe déjà.
+                            if (await ProjetExisteAsync(nouveauProjet.NomProjet))
+                            {
+                                MessageBox.Show(
+                                    "Ce projet existe déjà.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Vérifie si le projet existe déjà dans la liste temporaire.
+                            if (projetsAjoutes.Any(p =>
+                                p.NomProjet.Equals(nouveauProjet.NomProjet,
+                                    StringComparison.OrdinalIgnoreCase)))
+                            {
+                                MessageBox.Show(
+                                    "Ce projet est déjà en attente d'enregistrement.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Ajoute le projet dans la liste temporaire.
+                            projetsAjoutes.Add(nouveauProjet);
+
+                            // Actualise l'affichage du DataGridView.
+                            AfficherProjetsAjoutes();
+
+                            // Informe l'utilisateur.
+                            MessageBox.Show(
+                                "Projet ajouté temporairement.",
+                                "Ajout réussi",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            // Affiche une éventuelle erreur.
+                            MessageBox.Show(
+                                ex.Message,
+                                "Erreur de vérification",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error
+                            );
+                        }
+                        finally
+                        {
+                            // Rétablit le fonctionnement normal de l'interface.
+                            chargementEnCours = false;
+                            pnlMenu.Enabled = true;
+                            prgChargement.Visible = false;
+                            // Affiche le nombre de projets en attente.
+                            lblChargement.Text = "Ajouts en attente : " + projetsAjoutes.Count;
+                        }
+                    }
+                }
+
+                // Empêche l'exécution du code des autres tables.
+                return;
+            }
             // AJOUT D'UN EMPLOYÉ
 
             if (tableActuelle == "employes" &&
@@ -911,6 +1130,40 @@ namespace GestionEntreprise
                     e.Nom.ToLower() == nom.ToLower());
             }
         }
+
+        private async Task<bool> ProjetExisteAsync(string nom)
+        {
+            // Prépare les options de connexion.
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .Options;
+
+            // Ouvre le contexte de la base de données.
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si un projet possède déjà ce nom.
+                return await db.Projets.AnyAsync(p =>
+                    p.NomProjet.ToLower() == nom.ToLower());
+            }
+        }
+
+        // Vérifie si un rôle existe déjà dans PostgreSQL.
+        private async Task<bool> RoleExisteAsync(string nom)
+        {
+            // Prépare les options de connexion.
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            // Ouvre une connexion à la base de données.
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Recherche un rôle portant le même nom.
+                // ToLower() permet d'ignorer les majuscules et minuscules.
+                return await db.Roles.AnyAsync(
+                    r => r.NomRole.ToLower() == nom.ToLower()
+                );
+            }
+        }
+
+
         private void AfficherDepartementsAjoutes()
         {
             // Vérifie que la table Départements est sélectionnée.
@@ -983,13 +1236,88 @@ namespace GestionEntreprise
             }
         }
 
+        private void AfficherProjetsAjoutes()
+        {
+            // Vérifie que la table actuelle est celle des projets.
+            if (tableActuelle != "projets")
+                return;
+
+            // Récupère les projets actuellement affichés.
+            if (dgvDonnees.DataSource is List<Projet> projets)
+            {
+                // Retire les ajouts temporaires déjà affichés.
+                List<Projet> listeAffichage = projets
+                    .Where(p => !projetsAjoutes.Contains(p))
+                    .ToList();
+
+                // Ajoute les nouveaux projets au début de la liste.
+                listeAffichage.InsertRange(0, projetsAjoutes);
+
+                // Respecte la limite de 10 000 enregistrements.
+                listeAffichage = listeAffichage
+                    .Take(tailleBloc)
+                    .ToList();
+
+                // Actualise le contenu du DataGridView.
+                dgvDonnees.DataSource = null;
+                dgvDonnees.DataSource = listeAffichage;
+
+                // Sélectionne le dernier projet ajouté.
+                SelectionnerEnregistrement(
+                    Math.Min(projetsAjoutes.Count, listeAffichage.Count) - 1);
+
+                // Affiche le nombre de projets en attente.
+                lblChargement.Text = "Ajouts en attente : "
+                    + projetsAjoutes.Count;
+            }
+        }
+
+        // Affiche les rôles ajoutés temporairement.
+        private void AfficherRolesAjoutes()
+        {
+            // Vérifie que la table actuelle est celle des rôles.
+            if (tableActuelle != "roles")
+                return;
+
+            // Récupère les rôles actuellement affichés.
+            if (dgvDonnees.DataSource is List<Role> roles)
+            {
+                // Retire les rôles temporaires déjà affichés.
+                List<Role> listeAffichage = roles
+                    .Where(r => !rolesAjoutes.Contains(r))
+                    .ToList();
+
+                // Place les nouveaux rôles au début du tableau.
+                listeAffichage.InsertRange(0, rolesAjoutes);
+
+                // Respecte la limite de 10 000 enregistrements.
+                listeAffichage = listeAffichage
+                    .Take(tailleBloc)
+                    .ToList();
+
+                // Actualise le DataGridView.
+                dgvDonnees.DataSource = null;
+                dgvDonnees.DataSource = listeAffichage;
+
+                // Sélectionne le dernier rôle ajouté.
+                SelectionnerEnregistrement(
+                    Math.Min(rolesAjoutes.Count, listeAffichage.Count) - 1
+                );
+
+                // Affiche le nombre de rôles en attente.
+                lblChargement.Text = "Ajouts en attente : " + rolesAjoutes.Count;
+            }
+        }
+
         // Vérifie si des modifications sont en attente.
         private bool VerifierModificationsEnAttente()
         {
-            // Vérifie si la liste temporaire contient des départements.
-            if (departementsAjoutes.Count > 0)
+            // Vérifie si des ajouts ne sont pas encore enregistrés.
+            if (departementsAjoutes.Count > 0 ||
+                employesAjoutes.Count > 0 ||
+                projetsAjoutes.Count > 0 ||
+                rolesAjoutes.Count > 0)
             {
-                // Informe l'utilisateur.
                 MessageBox.Show(
                     "Vous avez des modifications non enregistrées.\n\n" +
                     "Veuillez enregistrer vos modifications avant de continuer.",
@@ -998,11 +1326,10 @@ namespace GestionEntreprise
                     MessageBoxIcon.Warning
                 );
 
-                // Empêche le changement de table.
                 return false;
             }
 
-            // Autorise le changement de table.
+            // Autorise la poursuite si aucune modification n'est en attente.
             return true;
         }
 
@@ -1019,7 +1346,11 @@ namespace GestionEntreprise
 
             // Vérifie si des départements sont en attente.
             // Vérifie si des ajouts sont en attente.
-            if (departementsAjoutes.Count > 0 || employesAjoutes.Count > 0)
+            // Vérifie si des ajouts sont en attente.
+            if (departementsAjoutes.Count > 0 ||
+                employesAjoutes.Count > 0 ||
+                projetsAjoutes.Count > 0 ||
+                rolesAjoutes.Count > 0)
             {
                 // Demande une confirmation à l'utilisateur.
                 DialogResult resultat = MessageBox.Show(
@@ -1045,9 +1376,11 @@ namespace GestionEntreprise
             if (chargementEnCours)
                 return;
 
-            // Vérifie si des modifications sont en attente.
+            // Vérifie si aucune modification n'est en attente.
             if (departementsAjoutes.Count == 0 &&
-                employesAjoutes.Count == 0)
+                employesAjoutes.Count == 0 &&
+                projetsAjoutes.Count == 0 &&
+                rolesAjoutes.Count == 0)
             {
                 MessageBox.Show(
                     "Aucune modification à enregistrer.",
@@ -1097,6 +1430,95 @@ namespace GestionEntreprise
                         })
                         .ToList();
 
+                    // Vérifie une dernière fois les départements.
+                    foreach (var departement in departementsAjoutes)
+                    {
+                        bool existe = await db.Departements.AnyAsync(d =>
+                            d.NomDepartement.ToLower() ==
+                            departement.NomDepartement.ToLower());
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Le département existe déjà : " +
+                                departement.NomDepartement);
+                        }
+                    }
+
+                    // Vérifie une dernière fois les employés.
+                    foreach (var employe in employesAjoutes)
+                    {
+                        bool existe = await db.Employes.AnyAsync(e =>
+                            e.Prenom.ToLower() == employe.Prenom.ToLower() &&
+                            e.Nom.ToLower() == employe.Nom.ToLower());
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Cet employé existe déjà : " +
+                                employe.Prenom + " " + employe.Nom);
+                        }
+
+                        // Vérifie l'existence du département sélectionné.
+                        if (employe.IdDepartement.HasValue)
+                        {
+                            bool departementExiste =
+                                await db.Departements.AnyAsync(d =>
+                                    d.IdDepartement == employe.IdDepartement);
+
+                            if (!departementExiste)
+                            {
+                                throw new InvalidOperationException(
+                                    "Le département sélectionné n'existe plus.");
+                            }
+                        }
+                    }
+                    // Vérifie chaque projet avant son enregistrement.
+                    foreach (var projet in projetsAjoutes)
+                    {
+                        // Vérifie si le nom existe déjà dans PostgreSQL.
+                        bool existe = await db.Projets.AnyAsync(p =>
+                            p.NomProjet.ToLower() ==
+                            projet.NomProjet.ToLower());
+
+                        // Refuse l'enregistrement en cas de doublon.
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Ce projet existe déjà : " + projet.NomProjet);
+                        }
+
+                        // Vérifie la cohérence des dates.
+                        if (projet.DateFin.HasValue &&
+                            projet.DateFin.Value < projet.DateDebut)
+                        {
+                            throw new InvalidOperationException(
+                                "Dates invalides pour le projet : " +
+                                projet.NomProjet);
+                        }
+                    }
+
+                    // ==========================================
+                    // VALIDATION DES RÔLES
+                    // ==========================================
+
+                    // Parcourt tous les rôles en attente.
+                    foreach (var role in rolesAjoutes)
+                    {
+                        // Vérifie si le rôle existe déjà dans PostgreSQL.
+                        bool existe = await db.Roles.AnyAsync(
+                            r => r.NomRole.ToLower() == role.NomRole.ToLower()
+                        );
+
+                        // Interrompt l'enregistrement en cas de doublon.
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Ce rôle existe déjà : " + role.NomRole
+                            );
+                        }
+                    }
+
                     // Prépare l'insertion des départements.
                     db.Departements.AddRange(nouveauxDepartements);
 
@@ -1119,6 +1541,32 @@ namespace GestionEntreprise
                     db.Employes.AddRange(nouveauxEmployes);
 
 
+                    // Prépare les nouveaux projets à enregistrer.
+                    var nouveauxProjets = projetsAjoutes.Select(p => new Projet
+                    {
+                        NomProjet = p.NomProjet,
+                        DateDebut = p.DateDebut,
+                        DateFin = p.DateFin
+                    }).ToList();
+
+                    // Ajoute les projets au contexte Entity Framework.
+                    db.Projets.AddRange(nouveauxProjets);
+
+                    // ==========================================
+                    // ENREGISTREMENT DES RÔLES
+                    // ==========================================
+
+                    // Prépare les nouveaux rôles sans modifier les clés primaires.
+                    var nouveauxRoles = rolesAjoutes
+                        .Select(r => new Role
+                        {
+                            NomRole = r.NomRole
+                        })
+                        .ToList();
+
+                    // Ajoute les rôles au contexte Entity Framework.
+                    db.Roles.AddRange(nouveauxRoles);
+
                     // ENREGISTREMENT DANS POSTGRESQL
 
                     await db.SaveChangesAsync();
@@ -1127,6 +1575,8 @@ namespace GestionEntreprise
                 // Vide les listes après un enregistrement réussi.
                 departementsAjoutes.Clear();
                 employesAjoutes.Clear();
+                projetsAjoutes.Clear();
+                rolesAjoutes.Clear();
 
                 // Informe l'utilisateur.
                 lblChargement.Text = "Enregistrement réussi";
