@@ -1,6 +1,8 @@
 
 using GestionEntreprise.Donnees;
+using GestionEntreprise.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Generic;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,6 +20,12 @@ namespace GestionEntreprise
 
         // Indiquer si le dernier chargement a réussi.
         private bool chargementReussi = false;
+
+        // Mémorise le nom de la table actuellement sélectionnée.
+        private string tableActuelle = "";
+
+        // Contient les nouveaux départements non encore enregistrés.
+        private List<Departement> departementsAjoutes = new List<Departement>();
 
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
@@ -216,9 +224,7 @@ namespace GestionEntreprise
 
                     lblChargement.Text = "Chargement terminé";
 
-                    // Mémoriser la requête de la table ou de la relation actuelle
-                    // afin de pouvoir recharger ses données pendant la navigation.
-                    rechargerDonnees = () => ChargerDonneesAsync(creerRequete);
+                 
                     // Mémoriser la requête chargée avec succès.
                     rechargerDonnees = () => ChargerDonneesAsync(creerRequete);
 
@@ -276,6 +282,11 @@ namespace GestionEntreprise
             await ChargerDonneesAsync(db => db.Departements
                 .AsNoTracking()
                 .OrderBy(d => d.IdDepartement));
+            // Mémorise la table si le chargement a réussi.
+            if (chargementReussi)
+            {
+                tableActuelle = "departements";
+            }
         }
 
 
@@ -629,6 +640,138 @@ namespace GestionEntreprise
 
                 // Recharger les données du dernier bloc.
                 await rechargerDonnees();
+            }
+        }
+
+        private async void btnAjouter_Click(object sender, EventArgs e)
+        {
+            // Empêche l'ajout pendant le chargement des données.
+            if (chargementEnCours)
+            {
+                return;
+            }
+
+            // Vérifie qu'une table est sélectionnée.
+            if (string.IsNullOrEmpty(tableActuelle))
+            {
+                MessageBox.Show(
+                    "Veuillez sélectionner une table.",
+                    "Ajout impossible",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                return;
+            }
+
+            // Crée le formulaire en lui transmettant le nom de la table.
+            using (FormSaisie formulaire = new FormSaisie(tableActuelle))
+            {
+                // Ouvre le formulaire et vérifie si la saisie est validée.
+                if (formulaire.ShowDialog(this) == DialogResult.OK)
+                {
+                    // Vérifie la table sélectionnée.
+                    if (tableActuelle == "departements")
+                    {
+                        // Récupère le nom du département saisi.
+                        string nom = formulaire.NomDepartement;
+
+                        try
+                        {
+                            // Vérifie si le département existe déjà.
+                            if (await DepartementExisteAsync(nom))
+                            {
+                                MessageBox.Show(
+                                    "Ce département existe déjà.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Vérifie si le département existe déjà dans la liste temporaire.
+                            if (departementsAjoutes.Any(d =>
+                                d.NomDepartement.Equals(nom, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                MessageBox.Show(
+                                    "Ce département est déjà en attente d'enregistrement.",
+                                    "Doublon détecté",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Warning
+                                );
+
+                                return;
+                            }
+
+                            // Crée un nouveau département.
+                            Departement nouveauDepartement = new Departement
+                            {
+                                NomDepartement = nom
+                            };
+
+                            // Ajoute le département dans la liste temporaire.
+                            departementsAjoutes.Add(nouveauDepartement);
+
+                            // Actualise l'affichage des départements.
+                            AfficherDepartementsAjoutes();
+                        }
+                        catch (Exception ex)
+                        {
+                            // Affiche une erreur si la vérification échoue.
+                            MessageBox.Show(
+                                ex.Message,
+                                "Erreur de vérification",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        private async Task<bool> DepartementExisteAsync(string nom)
+        {
+            // Prépare les options de connexion.
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            // Ouvre une connexion à la base de données.
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si le nom existe déjà dans la table.
+                return await db.Departements.AnyAsync(d =>
+                    d.NomDepartement.ToLower() == nom.ToLower());
+            }
+        }
+
+        private void AfficherDepartementsAjoutes()
+        {
+            // Vérifie que la table Départements est sélectionnée.
+            if (tableActuelle != "departements")
+            {
+                return;
+            }
+
+            // Récupère les départements actuellement affichés.
+            if (dgvDonnees.DataSource is List<Departement> departements)
+            {
+                // Crée une nouvelle liste pour l'affichage.
+                List<Departement> listeAffichage = departements
+                    .Where(d => d.IdDepartement != 0)
+                    .ToList();
+
+                // Ajoute les départements en attente.
+                listeAffichage.AddRange(departementsAjoutes);
+
+                // Actualise le contenu du DataGridView.
+                dgvDonnees.DataSource = null;
+                dgvDonnees.DataSource = listeAffichage;
+
+                // Affiche le nombre d'ajouts en attente.
+                lblChargement.Text = "Ajouts en attente : "
+                    + departementsAjoutes.Count;
             }
         }
     }
