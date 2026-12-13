@@ -34,6 +34,15 @@ namespace GestionEntreprise
         // Permet de saisir le nom de l'employé.
         private TextBox txtNom = new TextBox();
 
+        // Champ de l'identifiant de l'employé.
+        private TextBox txtIdEmploye = new TextBox();
+
+        // Champ de l'identifiant du projet.
+        private TextBox txtIdProjet = new TextBox();
+
+        // Champ de l'identifiant du rôle.
+        private TextBox txtIdRole = new TextBox();
+
         // Permet de sélectionner la date d'embauche.
         private DateTimePicker dtpDateEmbauche = new DateTimePicker();
 
@@ -43,6 +52,9 @@ namespace GestionEntreprise
         // Permet de sélectionner un département.
         private ComboBox cbDepartement = new ComboBox();
 
+        // Mémorise l'association en cours de modification.
+        private EmployeProjet? associationActuelle = null;
+
         // Permet de saisir le salaire.
         private NumericUpDown nudSalaire = new NumericUpDown();
 
@@ -51,6 +63,9 @@ namespace GestionEntreprise
 
         // Champ permettant d'afficher l'identifiant du département.
         private TextBox txtIdDepartement = new TextBox();
+
+        // Mémorise le département actuel de l'employé.
+        private int? idDepartementActuel = null;
 
         // ==========================================
         // CHAMPS DE SAISIE DES PROJETS
@@ -133,6 +148,23 @@ namespace GestionEntreprise
                     await ChargerEmployesProjetsAsync();
             }
         }
+        // Constructeur permettant de modifier une association.
+        public FormSaisie(EmployeProjet association)
+            : this("employes_projets")
+        {
+            // Modifie le titre du formulaire.
+            lblTitre.Text = "Modifier : Employé - Projet";
+
+            // Mémorise l'association actuelle.
+            associationActuelle = association;
+
+            // Protège les deux champs de la clé primaire.
+            cbEmploye.Enabled = false;
+            cbProjet.Enabled = false;
+
+            // Modifie le texte du bouton.
+            btnValider.Text = "Valider";
+        }
 
         // Constructeur permettant de modifier un département existant.
         public FormSaisie(Departement departement)
@@ -151,6 +183,104 @@ namespace GestionEntreprise
             txtNomDepartement.Text = departement.NomDepartement;
 
             // Modifier le texte du bouton de validation.
+            btnValider.Text = "Valider";
+        }
+
+        // Constructeur permettant de modifier un employé existant.
+        public FormSaisie(Employe employe) : this("employes")
+        {
+            // Modifie le titre du formulaire.
+            lblTitre.Text = "Modifier : Employé";
+
+            // Affiche et protège l'identifiant.
+            txtIdEmploye.Text = employe.IdEmploye.ToString();
+            txtIdEmploye.ReadOnly = true;
+
+            // Affiche le prénom et le nom.
+            txtPrenom.Text = employe.Prenom;
+            txtNom.Text = employe.Nom;
+
+            // Affiche la date d'embauche.
+            dtpDateEmbauche.Value =
+                employe.DateEmbauche.ToDateTime(TimeOnly.MinValue);
+
+            // Vérifie si une date de fin d'emploi existe.
+            if (employe.DateFinEmploi.HasValue)
+            {
+                dtpDateFinEmploi.Value =
+                    employe.DateFinEmploi.Value.ToDateTime(TimeOnly.MinValue);
+
+                dtpDateFinEmploi.Checked = true;
+            }
+            else
+            {
+                dtpDateFinEmploi.Checked = false;
+            }
+
+            // Vérifie si un salaire existe.
+            chkSalaire.Checked = employe.Salaire.HasValue;
+
+            // Affiche le salaire.
+            nudSalaire.Value = employe.Salaire ?? 0;
+
+            // Active le salaire si nécessaire.
+            nudSalaire.Enabled = chkSalaire.Checked;
+
+            // Mémorise le département actuel de l'employé.
+            idDepartementActuel = employe.IdDepartement;
+
+            // Modifie le texte du bouton.
+            btnValider.Text = "Valider";
+        }
+        // Constructeur permettant de modifier un projet existant.
+        public FormSaisie(Projet projet)
+            : this("projets")
+        {
+            // Modifie le titre du formulaire.
+            lblTitre.Text = "Modifier : Projet";
+
+            // Affiche et protège l'identifiant.
+            txtIdProjet.Text = projet.IdProjet.ToString();
+            txtIdProjet.ReadOnly = true;
+
+            // Affiche le nom du projet.
+            txtNomProjet.Text = projet.NomProjet;
+
+            // Affiche la date de début.
+            dtpDateDebut.Value =
+                projet.DateDebut.ToDateTime(TimeOnly.MinValue);
+
+            // Vérifie si une date de fin existe.
+            if (projet.DateFin.HasValue)
+            {
+                dtpDateFin.Value =
+                    projet.DateFin.Value.ToDateTime(TimeOnly.MinValue);
+
+                dtpDateFin.Checked = true;
+            }
+            else
+            {
+                dtpDateFin.Checked = false;
+            }
+
+            // Modifie le texte du bouton.
+            btnValider.Text = "Valider";
+        }
+        // Constructeur permettant de modifier un rôle existant.
+        public FormSaisie(Role role)
+            : this("roles")
+        {
+            // Modifie le titre du formulaire.
+            lblTitre.Text = "Modifier : Rôle";
+
+            // Affiche et protège l'identifiant.
+            txtIdRole.Text = role.IdRole.ToString();
+            txtIdRole.ReadOnly = true;
+
+            // Affiche le nom du rôle.
+            txtNomRole.Text = role.NomRole;
+
+            // Modifie le texte du bouton.
             btnValider.Text = "Valider";
         }
 
@@ -325,8 +455,14 @@ namespace GestionEntreprise
                     // Remplit la liste déroulante.
                     cbDepartement.DataSource = departements;
 
-                    // Sélectionne "Sans département" par défaut.
-                    cbDepartement.SelectedIndex = 0;
+                    // Sélectionne le département actuel de l'employé.
+                    cbDepartement.SelectedValue = idDepartementActuel ?? 0;
+
+                    // Sélectionne "Sans département" si nécessaire.
+                    if (cbDepartement.SelectedIndex == -1)
+                    {
+                        cbDepartement.SelectedIndex = 0;
+                    }
 
                     // Autorise la validation après le chargement.
                     btnValider.Enabled = true;
@@ -433,12 +569,45 @@ namespace GestionEntreprise
                     // Aucun rôle sélectionné par défaut.
                     cbRole.SelectedIndex = -1;
 
+
+                    // ==========================================
+                    // PRÉSÉLECTION POUR LA MODIFICATION
+                    // ==========================================
+
+                    // Vérifie si une association est en modification.
+                    if (associationActuelle != null)
+                    {
+                        // Sélectionne l'employé actuel.
+                        cbEmploye.SelectedValue =
+                            associationActuelle.IdEmploye;
+
+                        // Sélectionne le projet actuel.
+                        cbProjet.SelectedValue =
+                            associationActuelle.IdProjet;
+
+                        // Sélectionne le rôle actuel.
+                        cbRole.SelectedValue =
+                            associationActuelle.IdRole;
+
+                        // Vérifie que les informations existent toujours.
+                        if (cbEmploye.SelectedIndex == -1 ||
+                            cbProjet.SelectedIndex == -1 ||
+                            cbRole.SelectedIndex == -1)
+                        {
+                            throw new InvalidOperationException(
+                                "Les informations de l'association sont introuvables.");
+                        }
+                    }
+
                     // Autorise la validation.
                     btnValider.Enabled = true;
                 }
             }
             catch (Exception ex)
             {
+                // Empêche la validation en cas d'erreur.
+                btnValider.Enabled = false;
+
                 // Affiche les erreurs de chargement.
                 MessageBox.Show(
                     ex.Message,
@@ -449,9 +618,9 @@ namespace GestionEntreprise
             }
             finally
             {
-                // Réactive les listes déroulantes.
-                cbEmploye.Enabled = true;
-                cbProjet.Enabled = true;
+                // Réactive les listes déroulantes autorisées.
+                cbEmploye.Enabled = associationActuelle == null;
+                cbProjet.Enabled = associationActuelle == null;
                 cbRole.Enabled = true;
             }
         }
@@ -501,9 +670,7 @@ namespace GestionEntreprise
                     // Configure les contrôles des employés.
                     ConfigurerChampsEmployes();
 
-                    // Crée le champ de l'identifiant automatique.
-                    TextBox txtIdEmploye = new TextBox();
-
+                    // Configure le champ de l'identifiant automatique.
                     txtIdEmploye.Text = "Automatique";
                     txtIdEmploye.ReadOnly = true;
 

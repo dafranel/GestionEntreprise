@@ -1311,8 +1311,7 @@ namespace GestionEntreprise
         }
 
         // Vérifie si une association existe déjà dans PostgreSQL.
-        private async Task<bool> EmployeProjetExisteAsync(
-            int idEmploye, int idProjet)
+        private async Task<bool> EmployeProjetExisteAsync( int idEmploye, int idProjet)
         {
             // Prépare les options de connexion.
             var options =
@@ -1330,7 +1329,65 @@ namespace GestionEntreprise
             }
         }
 
+        // Vérifie les doublons lors de la modification d'un département.
+        private async Task<bool> DepartementModificationExisteAsync( int idDepartement, string nom)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
 
+            using (var db = new ApplicationDbContext(options))
+            {
+                return await db.Departements.AnyAsync(d =>
+                    d.IdDepartement != idDepartement &&
+                    d.NomDepartement.ToLower() == nom.ToLower());
+            }
+        }
+
+        // Vérifie les doublons lors de la modification d'un employé.
+        private async Task<bool> EmployeModificationExisteAsync( int idEmploye, string prenom, string nom)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                return await db.Employes.AnyAsync(e =>
+                    e.IdEmploye != idEmploye &&
+                    e.Prenom.ToLower() == prenom.ToLower() &&
+                    e.Nom.ToLower() == nom.ToLower());
+            }
+        }
+
+        // Vérifie les doublons lors de la modification d'un projet.
+        private async Task<bool> ProjetModificationExisteAsync(
+            int idProjet, string nom)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                return await db.Projets.AnyAsync(p =>
+                    p.IdProjet != idProjet &&
+                    p.NomProjet.ToLower() == nom.ToLower());
+            }
+        }
+
+
+        // Vérifie les doublons lors de la modification d'un rôle.
+        private async Task<bool> RoleModificationExisteAsync(
+            int idRole, string nom)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                return await db.Roles.AnyAsync(r =>
+                    r.IdRole != idRole &&
+                    r.NomRole.ToLower() == nom.ToLower());
+            }
+        }
         private void AfficherDepartementsAjoutes()
         {
             // Vérifie que la table Départements est sélectionnée.
@@ -1533,7 +1590,12 @@ namespace GestionEntreprise
                 employesAjoutes.Count > 0 ||
                 projetsAjoutes.Count > 0 ||
                 rolesAjoutes.Count > 0 ||
-                employesProjetsAjoutes.Count > 0)
+                employesProjetsAjoutes.Count > 0 ||
+                departementsModifies.Count > 0 ||
+                employesModifies.Count > 0 ||
+                projetsModifies.Count > 0 ||
+                rolesModifies.Count > 0 ||
+                employesProjetsModifies.Count > 0)
             {
                 MessageBox.Show(
                     "Vous avez des modifications non enregistrées.\n\n" +
@@ -1892,19 +1954,235 @@ namespace GestionEntreprise
                             departementModifie.NomDepartement;
                     }
 
+                    // ==========================================
+                    // ENREGISTREMENT DES EMPLOYÉS MODIFIÉS
+                    // ==========================================
+
+                    // Parcourt les employés modifiés.
+                    foreach (var employeModifie in employesModifies)
+                    {
+                        // Recherche l'employé dans PostgreSQL.
+                        var employe = await db.Employes.FindAsync(
+                            employeModifie.IdEmploye);
+
+                        // Vérifie si l'employé existe toujours.
+                        if (employe == null)
+                        {
+                            throw new InvalidOperationException(
+                                "L'employé sélectionné n'existe plus.");
+                        }
+
+                        // Vérifie si un autre employé possède le même nom.
+                        bool existe = await db.Employes.AnyAsync(e =>
+                            e.IdEmploye != employeModifie.IdEmploye &&
+                            e.Prenom.ToLower() == employeModifie.Prenom.ToLower() &&
+                            e.Nom.ToLower() == employeModifie.Nom.ToLower());
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Cet employé existe déjà.");
+                        }
+
+                        // Vérifie les conflits avec les ajouts en attente.
+                        if (employesAjoutes.Any(e =>
+                            e.Prenom.Equals(employeModifie.Prenom,
+                                StringComparison.OrdinalIgnoreCase) &&
+                            e.Nom.Equals(employeModifie.Nom,
+                                StringComparison.OrdinalIgnoreCase)))
+                        {
+                            throw new InvalidOperationException(
+                                "Cet employé est déjà présent dans les ajouts en attente.");
+                        }
+
+                        // Vérifie la cohérence des dates.
+                        if (employeModifie.DateFinEmploi.HasValue &&
+                            employeModifie.DateFinEmploi.Value <
+                            employeModifie.DateEmbauche)
+                        {
+                            throw new InvalidOperationException(
+                                "La date de fin d'emploi est invalide.");
+                        }
+
+                        // Vérifie l'existence du département.
+                        if (employeModifie.IdDepartement.HasValue)
+                        {
+                            bool departementExiste =
+                                await db.Departements.AnyAsync(d =>
+                                    d.IdDepartement == employeModifie.IdDepartement);
+
+                            if (!departementExiste)
+                            {
+                                throw new InvalidOperationException(
+                                    "Le département sélectionné n'existe plus.");
+                            }
+                        }
+
+                        // Vérifie la validité du salaire.
+                        if (employeModifie.Salaire.HasValue &&
+                            employeModifie.Salaire.Value < 0)
+                        {
+                            throw new InvalidOperationException(
+                                "Le salaire ne peut pas être négatif.");
+                        }
+
+                        // Actualise les informations sans modifier la clé primaire.
+                        employe.Prenom = employeModifie.Prenom;
+                        employe.Nom = employeModifie.Nom;
+                        employe.DateEmbauche = employeModifie.DateEmbauche;
+                        employe.DateFinEmploi = employeModifie.DateFinEmploi;
+                        employe.IdDepartement = employeModifie.IdDepartement;
+                        employe.Salaire = employeModifie.Salaire;
+                    }
+                    // ==========================================
+                    // ENREGISTREMENT DES PROJETS MODIFIÉS
+                    // ==========================================
+
+                    // Parcourt les projets modifiés.
+                    foreach (var projetModifie in projetsModifies)
+                    {
+                        // Recherche le projet dans PostgreSQL.
+                        var projet = await db.Projets.FindAsync(
+                            projetModifie.IdProjet);
+
+                        // Vérifie si le projet existe toujours.
+                        if (projet == null)
+                        {
+                            throw new InvalidOperationException(
+                                "Le projet sélectionné n'existe plus.");
+                        }
+
+                        // Vérifie si le nom est déjà utilisé.
+                        bool existe = await db.Projets.AnyAsync(p =>
+                            p.IdProjet != projetModifie.IdProjet &&
+                            p.NomProjet.ToLower() ==
+                            projetModifie.NomProjet.ToLower());
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Ce nom de projet existe déjà.");
+                        }
+
+                        // Vérifie les conflits avec les ajouts en attente.
+                        if (projetsAjoutes.Any(p =>
+                            p.NomProjet.Equals(projetModifie.NomProjet,
+                                StringComparison.OrdinalIgnoreCase)))
+                        {
+                            throw new InvalidOperationException(
+                                "Ce projet est déjà présent dans les ajouts en attente.");
+                        }
+
+                        // Vérifie la cohérence des dates.
+                        if (projetModifie.DateFin.HasValue &&
+                            projetModifie.DateFin.Value < projetModifie.DateDebut)
+                        {
+                            throw new InvalidOperationException(
+                                "La date de fin du projet est invalide.");
+                        }
+
+                        // Actualise les informations sans modifier la clé primaire.
+                        projet.NomProjet = projetModifie.NomProjet;
+                        projet.DateDebut = projetModifie.DateDebut;
+                        projet.DateFin = projetModifie.DateFin;
+                    }
+                    // ==========================================
+                    // ENREGISTREMENT DES RÔLES MODIFIÉS
+                    // ==========================================
+
+                    // Parcourt les rôles modifiés.
+                    foreach (var roleModifie in rolesModifies)
+                    {
+                        // Recherche le rôle dans PostgreSQL.
+                        var role = await db.Roles.FindAsync(
+                            roleModifie.IdRole);
+
+                        // Vérifie si le rôle existe toujours.
+                        if (role == null)
+                        {
+                            throw new InvalidOperationException(
+                                "Le rôle sélectionné n'existe plus.");
+                        }
+
+                        // Vérifie si le nom est déjà utilisé.
+                        bool existe = await db.Roles.AnyAsync(r =>
+                            r.IdRole != roleModifie.IdRole &&
+                            r.NomRole.ToLower() ==
+                            roleModifie.NomRole.ToLower());
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Ce nom de rôle existe déjà.");
+                        }
+
+                        // Vérifie les conflits avec les ajouts en attente.
+                        if (rolesAjoutes.Any(r =>
+                            r.NomRole.Equals(roleModifie.NomRole,
+                                StringComparison.OrdinalIgnoreCase)))
+                        {
+                            throw new InvalidOperationException(
+                                "Ce rôle est déjà présent dans les ajouts en attente.");
+                        }
+
+                        // Actualise uniquement le nom du rôle.
+                        role.NomRole = roleModifie.NomRole;
+                    }
+                    // ==========================================
+                    // ENREGISTREMENT DES ASSOCIATIONS MODIFIÉES
+                    // ==========================================
+
+                    // Parcourt les associations modifiées.
+                    foreach (var associationModifiee in employesProjetsModifies)
+                    {
+                        // Recherche l'association avec sa clé primaire composée.
+                        var association = await db.EmployesProjets.FindAsync(
+                            associationModifiee.IdEmploye,
+                            associationModifiee.IdProjet);
+
+                        // Vérifie si l'association existe toujours.
+                        if (association == null)
+                        {
+                            throw new InvalidOperationException(
+                                "L'association sélectionnée n'existe plus.");
+                        }
+
+                        // Vérifie si le nouveau rôle existe.
+                        bool roleExiste = await db.Roles.AnyAsync(r =>
+                            r.IdRole == associationModifiee.IdRole);
+
+                        if (!roleExiste)
+                        {
+                            throw new InvalidOperationException(
+                                "Le rôle sélectionné n'existe plus.");
+                        }
+
+                        // Actualise uniquement le rôle de l'association.
+                        association.IdRole = associationModifiee.IdRole;
+                    }
+
                     // ENREGISTREMENT DANS POSTGRESQL
 
                     await db.SaveChangesAsync();
                 }
 
-                // Vide les listes après un enregistrement réussi.
+                // ==========================================
+                // NETTOYAGE DES LISTES TEMPORAIRES
+                // ==========================================
+
+                // Vide les listes des ajouts.
                 departementsAjoutes.Clear();
                 employesAjoutes.Clear();
                 projetsAjoutes.Clear();
                 rolesAjoutes.Clear();
                 employesProjetsAjoutes.Clear();
-                // Vide la liste des départements modifiés.
+
+                // Vide les listes des modifications.
                 departementsModifies.Clear();
+                employesModifies.Clear();
+                projetsModifies.Clear();
+                rolesModifies.Clear();
+                employesProjetsModifies.Clear();
 
                 // Informe l'utilisateur.
                 lblChargement.Text = "Enregistrement réussi";
@@ -1952,77 +2230,433 @@ namespace GestionEntreprise
             }
         }
 
-        private void btnModifier_Click(object sender, EventArgs e)
+        private async void btnModifier_Click(object sender, EventArgs e)
         {
-            // Empêcher la modification pendant un chargement.
+            // Empêche plusieurs opérations simultanées.
             if (chargementEnCours)
                 return;
 
-            // Vérifier la table sélectionnée.
-            if (tableActuelle != "departements")
+            try
             {
-                MessageBox.Show("Veuillez sélectionner la table Départements.");
-                return;
-            }
+                // Active l'indicateur de chargement.
+                chargementEnCours = true;
+                pnlMenu.Enabled = false;
+                prgChargement.Visible = true;
 
-            // Récupérer le département sélectionné.
-            if (dgvDonnees.CurrentRow?.DataBoundItem is not Departement departement)
-            {
-                MessageBox.Show("Veuillez sélectionner un département.");
-                return;
-            }
+                // ==========================================
+                // MODIFICATION D'UN DÉPARTEMENT
+                // ==========================================
 
-            // Vérifier que le département est déjà enregistré.
-            if (departement.IdDepartement == 0)
-            {
-                MessageBox.Show("Veuillez d'abord enregistrer ce département.");
-                return;
-            }
-
-            // Ouvrir le formulaire de modification.
-            using (FormSaisie formulaire = new FormSaisie(departement))
-            {
-                // Vérifier si l'utilisateur a validé.
-                if (formulaire.ShowDialog(this) == DialogResult.OK)
+                if (tableActuelle == "departements")
                 {
-                    // Récupérer le nouveau nom du département.
-                    string nouveauNom = formulaire.NomDepartement;
-
-                    // Vérifier si le nom a réellement changé.
-                    if (departement.NomDepartement == nouveauNom)
-                        return;
-
-                    // Créer une copie du département modifié.
-                    Departement departementModifie = new Departement
+                    // Récupère le département sélectionné.
+                    if (dgvDonnees.CurrentRow?.DataBoundItem
+                        is not Departement departement)
                     {
-                        IdDepartement = departement.IdDepartement,
-                        NomDepartement = nouveauNom
-                    };
+                        MessageBox.Show("Veuillez sélectionner un département.");
+                        return;
+                    }
 
-                    // Retirer une éventuelle modification précédente.
-                    departementsModifies.RemoveAll(d =>
-                        d.IdDepartement == departement.IdDepartement);
+                    // Vérifie que le département est déjà enregistré.
+                    if (departement.IdDepartement == 0)
+                    {
+                        MessageBox.Show("Veuillez d'abord enregistrer ce département.");
+                        return;
+                    }
 
-                    // Ajouter le département à la liste des modifications.
-                    departementsModifies.Add(departementModifie);
+                    // Ouvre le formulaire de modification.
+                    using (FormSaisie formulaire = new FormSaisie(departement))
+                    {
+                        if (formulaire.ShowDialog(this) != DialogResult.OK)
+                            return;
 
-                    // Actualiser le nom dans le tableau.
-                    departement.NomDepartement = nouveauNom;
+                        // Récupère le nouveau nom.
+                        string nouveauNom = formulaire.NomDepartement;
 
-                    // Actualiser l'affichage.
-                    dgvDonnees.Refresh();
+                        // Vérifie si le nom a changé.
+                        if (departement.NomDepartement == nouveauNom)
+                            return;
 
-                    // Afficher le nombre de modifications en attente.
-                    lblChargement.Text = "Modifications en attente : "
-                        + departementsModifies.Count;
+                        // Vérifie les doublons.
+                        if (await DepartementModificationExisteAsync(
+                            departement.IdDepartement, nouveauNom) ||
 
-                    // Informer l'utilisateur.
-                    MessageBox.Show(
-                        "Département modifié temporairement.",
-                        "Modification réussie",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
+                            departementsAjoutes.Any(d =>
+                                d.NomDepartement.Equals(nouveauNom,
+                                    StringComparison.OrdinalIgnoreCase)) ||
+
+                            departementsModifies.Any(d =>
+                                d.IdDepartement != departement.IdDepartement &&
+                                d.NomDepartement.Equals(nouveauNom,
+                                    StringComparison.OrdinalIgnoreCase)))
+                        {
+                            MessageBox.Show("Ce nom de département existe déjà.");
+                            return;
+                        }
+
+                        // Crée une copie du département modifié.
+                        Departement departementModifie = new Departement
+                        {
+                            IdDepartement = departement.IdDepartement,
+                            NomDepartement = nouveauNom
+                        };
+
+                        // Retire une éventuelle modification précédente.
+                        departementsModifies.RemoveAll(d =>
+                            d.IdDepartement == departement.IdDepartement);
+
+                        // Ajoute la nouvelle modification.
+                        departementsModifies.Add(departementModifie);
+
+                        // Actualise les données affichées.
+                        departement.NomDepartement = nouveauNom;
+                    }
                 }
+
+
+                // ==========================================
+                // MODIFICATION D'UN EMPLOYÉ
+                // ==========================================
+
+                else if (tableActuelle == "employes")
+                {
+                    // Récupère l'employé sélectionné.
+                    if (dgvDonnees.CurrentRow?.DataBoundItem
+                        is not Employe employe)
+                    {
+                        MessageBox.Show("Veuillez sélectionner un employé.");
+                        return;
+                    }
+
+                    // Vérifie que l'employé est déjà enregistré.
+                    if (employe.IdEmploye == 0)
+                    {
+                        MessageBox.Show("Veuillez d'abord enregistrer cet employé.");
+                        return;
+                    }
+
+                    // Ouvre le formulaire de modification.
+                    using (FormSaisie formulaire = new FormSaisie(employe))
+                    {
+                        if (formulaire.ShowDialog(this) != DialogResult.OK)
+                            return;
+
+                        // Récupère les nouvelles informations.
+                        Employe employeModifie = formulaire.RecupererEmploye();
+
+                        // Conserve la clé primaire.
+                        employeModifie.IdEmploye = employe.IdEmploye;
+
+                        // Vérifie si les informations ont changé.
+                        if (employe.Prenom == employeModifie.Prenom &&
+                            employe.Nom == employeModifie.Nom &&
+                            employe.DateEmbauche == employeModifie.DateEmbauche &&
+                            employe.DateFinEmploi == employeModifie.DateFinEmploi &&
+                            employe.IdDepartement == employeModifie.IdDepartement &&
+                            employe.Salaire == employeModifie.Salaire)
+                        {
+                            return;
+                        }
+
+                        // Vérifie les doublons.
+                        if (await EmployeModificationExisteAsync(
+                            employe.IdEmploye,
+                            employeModifie.Prenom,
+                            employeModifie.Nom) ||
+
+                            employesAjoutes.Any(e =>
+                                e.Prenom.Equals(employeModifie.Prenom,
+                                    StringComparison.OrdinalIgnoreCase) &&
+                                e.Nom.Equals(employeModifie.Nom,
+                                    StringComparison.OrdinalIgnoreCase)) ||
+
+                            employesModifies.Any(e =>
+                                e.IdEmploye != employe.IdEmploye &&
+                                e.Prenom.Equals(employeModifie.Prenom,
+                                    StringComparison.OrdinalIgnoreCase) &&
+                                e.Nom.Equals(employeModifie.Nom,
+                                    StringComparison.OrdinalIgnoreCase)))
+                        {
+                            MessageBox.Show("Cet employé existe déjà.");
+                            return;
+                        }
+
+                        // Retire une éventuelle modification précédente.
+                        employesModifies.RemoveAll(e =>
+                            e.IdEmploye == employe.IdEmploye);
+
+                        // Ajoute l'employé à la liste des modifications.
+                        employesModifies.Add(employeModifie);
+
+                        // Actualise les informations dans le tableau.
+                        employe.Prenom = employeModifie.Prenom;
+                        employe.Nom = employeModifie.Nom;
+                        employe.DateEmbauche = employeModifie.DateEmbauche;
+                        employe.DateFinEmploi = employeModifie.DateFinEmploi;
+                        employe.IdDepartement = employeModifie.IdDepartement;
+                        employe.Salaire = employeModifie.Salaire;
+                    }
+                }
+
+
+                // ==========================================
+                // MODIFICATION D'UN PROJET
+                // ==========================================
+
+                else if (tableActuelle == "projets")
+                {
+                    // Récupère le projet sélectionné.
+                    if (dgvDonnees.CurrentRow?.DataBoundItem
+                        is not Projet projet)
+                    {
+                        MessageBox.Show("Veuillez sélectionner un projet.");
+                        return;
+                    }
+
+                    // Vérifie que le projet est déjà enregistré.
+                    if (projet.IdProjet == 0)
+                    {
+                        MessageBox.Show("Veuillez d'abord enregistrer ce projet.");
+                        return;
+                    }
+
+                    // Ouvre le formulaire de modification.
+                    using (FormSaisie formulaire = new FormSaisie(projet))
+                    {
+                        if (formulaire.ShowDialog(this) != DialogResult.OK)
+                            return;
+
+                        // Récupère les nouvelles informations.
+                        Projet projetModifie = formulaire.RecupererProjet();
+
+                        // Conserve la clé primaire.
+                        projetModifie.IdProjet = projet.IdProjet;
+
+                        // Vérifie si les informations ont changé.
+                        if (projet.NomProjet == projetModifie.NomProjet &&
+                            projet.DateDebut == projetModifie.DateDebut &&
+                            projet.DateFin == projetModifie.DateFin)
+                        {
+                            return;
+                        }
+
+                        // Vérifie les doublons.
+                        if (await ProjetModificationExisteAsync(
+                            projet.IdProjet, projetModifie.NomProjet) ||
+
+                            projetsAjoutes.Any(p =>
+                                p.NomProjet.Equals(projetModifie.NomProjet,
+                                    StringComparison.OrdinalIgnoreCase)) ||
+
+                            projetsModifies.Any(p =>
+                                p.IdProjet != projet.IdProjet &&
+                                p.NomProjet.Equals(projetModifie.NomProjet,
+                                    StringComparison.OrdinalIgnoreCase)))
+                        {
+                            MessageBox.Show("Ce projet existe déjà.");
+                            return;
+                        }
+
+                        // Retire une éventuelle modification précédente.
+                        projetsModifies.RemoveAll(p =>
+                            p.IdProjet == projet.IdProjet);
+
+                        // Ajoute le projet à la liste des modifications.
+                        projetsModifies.Add(projetModifie);
+
+                        // Actualise les informations dans le tableau.
+                        projet.NomProjet = projetModifie.NomProjet;
+                        projet.DateDebut = projetModifie.DateDebut;
+                        projet.DateFin = projetModifie.DateFin;
+                    }
+                }
+
+
+                // ==========================================
+                // MODIFICATION D'UN RÔLE
+                // ==========================================
+
+                else if (tableActuelle == "roles")
+                {
+                    // Récupère le rôle sélectionné.
+                    if (dgvDonnees.CurrentRow?.DataBoundItem
+                        is not Role role)
+                    {
+                        MessageBox.Show("Veuillez sélectionner un rôle.");
+                        return;
+                    }
+
+                    // Vérifie que le rôle est déjà enregistré.
+                    if (role.IdRole == 0)
+                    {
+                        MessageBox.Show("Veuillez d'abord enregistrer ce rôle.");
+                        return;
+                    }
+
+                    // Ouvre le formulaire de modification.
+                    using (FormSaisie formulaire = new FormSaisie(role))
+                    {
+                        if (formulaire.ShowDialog(this) != DialogResult.OK)
+                            return;
+
+                        // Récupère les nouvelles informations.
+                        Role roleModifie = formulaire.RecupererRole();
+
+                        // Conserve la clé primaire.
+                        roleModifie.IdRole = role.IdRole;
+
+                        // Vérifie si le nom a changé.
+                        if (role.NomRole == roleModifie.NomRole)
+                            return;
+
+                        // Vérifie les doublons.
+                        if (await RoleModificationExisteAsync(
+                            role.IdRole, roleModifie.NomRole) ||
+
+                            rolesAjoutes.Any(r =>
+                                r.NomRole.Equals(roleModifie.NomRole,
+                                    StringComparison.OrdinalIgnoreCase)) ||
+
+                            rolesModifies.Any(r =>
+                                r.IdRole != role.IdRole &&
+                                r.NomRole.Equals(roleModifie.NomRole,
+                                    StringComparison.OrdinalIgnoreCase)))
+                        {
+                            MessageBox.Show("Ce rôle existe déjà.");
+                            return;
+                        }
+
+                        // Retire une éventuelle modification précédente.
+                        rolesModifies.RemoveAll(r =>
+                            r.IdRole == role.IdRole);
+
+                        // Ajoute le rôle à la liste des modifications.
+                        rolesModifies.Add(roleModifie);
+
+                        // Actualise les informations dans le tableau.
+                        role.NomRole = roleModifie.NomRole;
+                    }
+                }
+
+
+                // ==========================================
+                // MODIFICATION D'UNE ASSOCIATION
+                // ==========================================
+
+                else if (tableActuelle == "employes_projets")
+                {
+                    // Récupère l'association sélectionnée.
+                    if (dgvDonnees.CurrentRow?.DataBoundItem
+                        is not EmployeProjet association)
+                    {
+                        MessageBox.Show("Veuillez sélectionner une association.");
+                        return;
+                    }
+
+                    // Vérifie que l'association est déjà enregistrée.
+                    if (employesProjetsAjoutes.Any(ep =>
+                        ep.IdEmploye == association.IdEmploye &&
+                        ep.IdProjet == association.IdProjet))
+                    {
+                        MessageBox.Show("Veuillez d'abord enregistrer cette association.");
+                        return;
+                    }
+
+                    // Ouvre le formulaire de modification.
+                    using (FormSaisie formulaire = new FormSaisie(association))
+                    {
+                        if (formulaire.ShowDialog(this) != DialogResult.OK)
+                            return;
+
+                        // Récupère les nouvelles informations.
+                        EmployeProjet associationModifiee =
+                            formulaire.RecupererEmployeProjet();
+
+                        // Conserve les deux parties de la clé primaire.
+                        associationModifiee.IdEmploye = association.IdEmploye;
+                        associationModifiee.IdProjet = association.IdProjet;
+
+                        // Vérifie si le rôle a changé.
+                        if (association.IdRole == associationModifiee.IdRole)
+                            return;
+
+                        // Vérifie que le nouveau rôle existe toujours.
+                        var options =
+                            new DbContextOptionsBuilder<ApplicationDbContext>()
+                            .Options;
+
+                        using (var db = new ApplicationDbContext(options))
+                        {
+                            if (!await db.Roles.AnyAsync(r =>
+                                r.IdRole == associationModifiee.IdRole))
+                            {
+                                MessageBox.Show("Le rôle sélectionné n'existe plus.");
+                                return;
+                            }
+                        }
+
+                        // Retire une éventuelle modification précédente.
+                        employesProjetsModifies.RemoveAll(ep =>
+                            ep.IdEmploye == association.IdEmploye &&
+                            ep.IdProjet == association.IdProjet);
+
+                        // Ajoute l'association à la liste des modifications.
+                        employesProjetsModifies.Add(associationModifiee);
+
+                        // Actualise uniquement le rôle.
+                        association.IdRole = associationModifiee.IdRole;
+                    }
+                }
+
+                else
+                {
+                    // Empêche la modification des relations.
+                    MessageBox.Show("Veuillez sélectionner une table modifiable.");
+                    return;
+                }
+
+
+                // ==========================================
+                // ACTUALISATION DE L'AFFICHAGE
+                // ==========================================
+
+                // Actualise le tableau.
+                dgvDonnees.Refresh();
+
+                // Informe l'utilisateur.
+                MessageBox.Show(
+                    "Enregistrement modifié temporairement.",
+                    "Modification réussie",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                // Affiche les erreurs rencontrées.
+                MessageBox.Show(
+                    ex.Message,
+                    "Erreur de modification",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                // Rétablit le fonctionnement normal de l'interface.
+                chargementEnCours = false;
+                pnlMenu.Enabled = true;
+                prgChargement.Visible = false;
+
+                // Calcule le nombre total de modifications.
+                int totalModifications =
+                    departementsModifies.Count +
+                    employesModifies.Count +
+                    projetsModifies.Count +
+                    rolesModifies.Count +
+                    employesProjetsModifies.Count;
+
+                // Affiche le nombre de modifications en attente.
+                lblChargement.Text =
+                    "Modifications en attente : " + totalModifications;
             }
         }
     }
