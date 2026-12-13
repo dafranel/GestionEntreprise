@@ -260,6 +260,7 @@
             btnSupprimer.TabIndex = 5;
             btnSupprimer.Text = "Supprimer";
             btnSupprimer.UseVisualStyleBackColor = false;
+            btnSupprimer.Click += btnSupprimer_Click;
             // 
             // btnModifier
             // 

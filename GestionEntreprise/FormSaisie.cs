@@ -297,8 +297,8 @@ namespace GestionEntreprise
             tlpChamps.RowCount++;
 
             // Définit la hauteur de la ligne.
-            tlpChamps.RowStyles.Add(
-                new RowStyle(SizeType.Absolute, 45));
+            tlpChamps.RowStyles.Insert(
+                ligne, new RowStyle(SizeType.Absolute, 45));
 
             // Crée le Label.
             Label etiquette = new Label();
@@ -306,11 +306,14 @@ namespace GestionEntreprise
             // Définit le texte du Label.
             etiquette.Text = titre;
 
-            // Occupe toute la cellule.
-            etiquette.Dock = DockStyle.Fill;
+            // Adapte automatiquement la taille du Label.
+            etiquette.AutoSize = true;
 
-            // Aligne le texte à gauche et au centre.
-            etiquette.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // Positionne le Label en haut à gauche.
+            etiquette.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+
+            // Aligne le texte à gauche.
+            etiquette.TextAlign = ContentAlignment.MiddleLeft;
 
             // Adapte la largeur du champ de saisie.
             champ.Dock = DockStyle.Fill;

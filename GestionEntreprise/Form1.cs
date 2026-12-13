@@ -7,6 +7,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using GestionEntreprise.Validations;
 
 namespace GestionEntreprise
 {
@@ -91,7 +92,9 @@ namespace GestionEntreprise
         private bool chargementEnCours = false;
 
         // Délégué permettant de mémoriser la méthode
-        // de chargement de la table ou de la relation actuelle.
+        // de rechargement de la table sélectionnée.
+        // Il évite de répéter la logique de chargement
+        // dans chaque bouton de navigation.
         private Func<Task>? rechargerDonnees;
 
 
@@ -2433,6 +2436,81 @@ namespace GestionEntreprise
                     ep.IdRole == idRole);
             }
         }
+        // ==========================================
+        // VALIDATION AVANT ENREGISTREMENT
+        // ==========================================
+
+        private void VerifierDonneesEnAttente()
+        {
+            // Vérifie les départements.
+            foreach (var departement in
+                departementsAjoutes.Concat(departementsModifies))
+            {
+                ValidationDonnees.VerifierTexte(
+                    departement.NomDepartement,
+                    "Le nom du département");
+            }
+
+            // Vérifie les employés.
+            foreach (var employe in
+                employesAjoutes.Concat(employesModifies))
+            {
+                ValidationDonnees.VerifierTexte(
+                    employe.Prenom, "Le prénom");
+
+                ValidationDonnees.VerifierTexte(
+                    employe.Nom, "Le nom");
+
+                ValidationDonnees.VerifierDates(
+                    employe.DateEmbauche,
+                    employe.DateFinEmploi);
+
+                ValidationDonnees.VerifierSalaire(
+                    employe.Salaire);
+
+                if (employe.IdDepartement.HasValue)
+                {
+                    ValidationDonnees.VerifierIdentifiant(
+                        employe.IdDepartement.Value,
+                        "Le département");
+                }
+            }
+
+            // Vérifie les projets.
+            foreach (var projet in
+                projetsAjoutes.Concat(projetsModifies))
+            {
+                ValidationDonnees.VerifierTexte(
+                    projet.NomProjet,
+                    "Le nom du projet");
+
+                ValidationDonnees.VerifierDates(
+                    projet.DateDebut,
+                    projet.DateFin);
+            }
+
+            // Vérifie les rôles.
+            foreach (var role in
+                rolesAjoutes.Concat(rolesModifies))
+            {
+                ValidationDonnees.VerifierTexte(
+                    role.NomRole, "Le nom du rôle");
+            }
+
+            // Vérifie les associations.
+            foreach (var association in
+                employesProjetsAjoutes.Concat(employesProjetsModifies))
+            {
+                ValidationDonnees.VerifierIdentifiant(
+                    association.IdEmploye, "L'employé");
+
+                ValidationDonnees.VerifierIdentifiant(
+                    association.IdProjet, "Le projet");
+
+                ValidationDonnees.VerifierIdentifiant(
+                    association.IdRole, "Le rôle");
+            }
+        }
         private async void btnModifier_Click(object sender, EventArgs e)
         {
             // Empêche plusieurs opérations simultanées.
@@ -2933,6 +3011,22 @@ namespace GestionEntreprise
                 chargementEnCours = true;
                 pnlMenu.Enabled = false;
                 prgChargement.Visible = true;
+
+                // Vérifie les données avant la confirmation.
+                try
+                {
+                    VerifierDonneesEnAttente();
+                }
+                catch (InvalidOperationException ex)
+                {
+                    MessageBox.Show(
+                        ex.Message,
+                        "Erreur de validation",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+
+                    return;
+                }
 
                 // Demande une confirmation.
                 DialogResult resultat = MessageBox.Show(
