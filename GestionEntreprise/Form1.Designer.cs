@@ -247,6 +247,7 @@
             btnEnregistrer.TabIndex = 4;
             btnEnregistrer.Text = "Enregistrer";
             btnEnregistrer.UseVisualStyleBackColor = false;
+            btnEnregistrer.Click += btnEnregistrer_Click;
             // 
             // btnSupprimer
             // 
@@ -283,6 +284,7 @@
             btnAjouter.TabIndex = 7;
             btnAjouter.Text = "Ajouter";
             btnAjouter.UseVisualStyleBackColor = false;
+            btnAjouter.Click += btnAjouter_Click;
             // 
             // dgvDonnees
             // 
@@ -389,6 +391,7 @@
             btnSuivant.TabIndex = 5;
             btnSuivant.Text = ">";
             btnSuivant.UseVisualStyleBackColor = true;
+            btnSuivant.Click += btnSuivant_Click;
             // 
             // btnDernierBloc
             // 
@@ -399,6 +402,7 @@
             btnDernierBloc.TabIndex = 4;
             btnDernierBloc.Text = ">|";
             btnDernierBloc.UseVisualStyleBackColor = true;
+            btnDernierBloc.Click += btnDernierBloc_Click;
             // 
             // btnBlocSuivant
             // 
@@ -409,6 +413,7 @@
             btnBlocSuivant.TabIndex = 3;
             btnBlocSuivant.Text = ">>";
             btnBlocSuivant.UseVisualStyleBackColor = true;
+            btnBlocSuivant.Click += btnBlocSuivant_Click;
             // 
             // btnBlocPrecedent
             // 
@@ -430,6 +435,7 @@
             btnPrecedent.TabIndex = 1;
             btnPrecedent.Text = "<";
             btnPrecedent.UseVisualStyleBackColor = true;
+            btnPrecedent.Click += btnPrecedent_Click;
             // 
             // btnPremierBloc
             // 
