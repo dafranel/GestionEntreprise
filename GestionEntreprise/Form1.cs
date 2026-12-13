@@ -54,6 +54,30 @@ namespace GestionEntreprise
         // Liste des associations modifiées.
         private List<EmployeProjet> employesProjetsModifies = new List<EmployeProjet>();
 
+        // ==========================================
+        // LISTES DES SUPPRESSIONS EN ATTENTE
+        // ==========================================
+
+        // Départements à supprimer.
+        private List<Departement> departementsSupprimes =
+            new List<Departement>();
+
+        // Employés à supprimer.
+        private List<Employe> employesSupprimes =
+            new List<Employe>();
+
+        // Projets à supprimer.
+        private List<Projet> projetsSupprimes =
+            new List<Projet>();
+
+        // Rôles à supprimer.
+        private List<Role> rolesSupprimes =
+            new List<Role>();
+
+        // Associations à supprimer.
+        private List<EmployeProjet> employesProjetsSupprimes =
+            new List<EmployeProjet>();
+
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
 
@@ -1311,7 +1335,7 @@ namespace GestionEntreprise
         }
 
         // Vérifie si une association existe déjà dans PostgreSQL.
-        private async Task<bool> EmployeProjetExisteAsync( int idEmploye, int idProjet)
+        private async Task<bool> EmployeProjetExisteAsync(int idEmploye, int idProjet)
         {
             // Prépare les options de connexion.
             var options =
@@ -1330,7 +1354,7 @@ namespace GestionEntreprise
         }
 
         // Vérifie les doublons lors de la modification d'un département.
-        private async Task<bool> DepartementModificationExisteAsync( int idDepartement, string nom)
+        private async Task<bool> DepartementModificationExisteAsync(int idDepartement, string nom)
         {
             var options =
                 new DbContextOptionsBuilder<ApplicationDbContext>().Options;
@@ -1344,7 +1368,7 @@ namespace GestionEntreprise
         }
 
         // Vérifie les doublons lors de la modification d'un employé.
-        private async Task<bool> EmployeModificationExisteAsync( int idEmploye, string prenom, string nom)
+        private async Task<bool> EmployeModificationExisteAsync(int idEmploye, string prenom, string nom)
         {
             var options =
                 new DbContextOptionsBuilder<ApplicationDbContext>().Options;
@@ -1582,68 +1606,87 @@ namespace GestionEntreprise
             }
         }
 
-        // Vérifie si des modifications sont en attente.
-        private bool VerifierModificationsEnAttente()
+        // ==========================================
+        // VÉRIFICATION DES OPÉRATIONS EN ATTENTE
+        // ==========================================
+
+        private bool OperationsEnAttente()
         {
-            // Vérifie les modifications en attente dans les cinq tables.
-            if (departementsAjoutes.Count > 0 ||
+            return
+
+                // Vérifie les ajouts.
+                departementsAjoutes.Count > 0 ||
                 employesAjoutes.Count > 0 ||
                 projetsAjoutes.Count > 0 ||
                 rolesAjoutes.Count > 0 ||
                 employesProjetsAjoutes.Count > 0 ||
+
+                // Vérifie les modifications.
                 departementsModifies.Count > 0 ||
                 employesModifies.Count > 0 ||
                 projetsModifies.Count > 0 ||
                 rolesModifies.Count > 0 ||
-                employesProjetsModifies.Count > 0)
+                employesProjetsModifies.Count > 0 ||
+
+                // Vérifie les suppressions.
+                departementsSupprimes.Count > 0 ||
+                employesSupprimes.Count > 0 ||
+                projetsSupprimes.Count > 0 ||
+                rolesSupprimes.Count > 0 ||
+                employesProjetsSupprimes.Count > 0;
+        }
+
+        // ==========================================
+        // VÉRIFICATION AVANT LA NAVIGATION
+        // ==========================================
+
+        private bool VerifierModificationsEnAttente()
+        {
+            // Vérifie si des opérations sont en attente.
+            if (OperationsEnAttente())
             {
                 MessageBox.Show(
-                    "Vous avez des modifications non enregistrées.\n\n" +
-                    "Veuillez enregistrer vos modifications avant de continuer.",
-                    "Modifications en attente",
+                    "Des opérations sont en attente.\n" +
+                    "Veuillez les enregistrer avant de changer d'affichage.",
+                    "Opérations en attente",
                     MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning
-                );
+                    MessageBoxIcon.Warning);
 
+                // Interdit le changement d'affichage.
                 return false;
             }
 
-            // Autorise la poursuite.
+            // Autorise le changement d'affichage.
             return true;
         }
 
 
-        // Vérifie les modifications avant de fermer l'application.
-        private void Form1_FormClosing(object sender, FormClosingEventArgs e)
+        // ==========================================
+        // VÉRIFICATION AVANT LA FERMETURE
+        // ==========================================
+
+        private void Form1_FormClosing( object? sender, FormClosingEventArgs e)
         {
-            // Empêche la fermeture pendant un chargement.
+            // Empêche la fermeture pendant une opération.
             if (chargementEnCours)
             {
                 e.Cancel = true;
                 return;
             }
 
-            // Vérifie si des départements sont en attente.
-            // Vérifie si des ajouts sont en attente.
-            // Vérifie si des ajouts sont en attente.
-            if (departementsAjoutes.Count > 0 ||
-                employesAjoutes.Count > 0 ||
-                projetsAjoutes.Count > 0 ||
-                rolesAjoutes.Count > 0 ||
-                employesProjetsAjoutes.Count > 0)
+            // Vérifie les opérations en attente.
+            if (OperationsEnAttente())
             {
-                // Demande une confirmation à l'utilisateur.
                 DialogResult resultat = MessageBox.Show(
-                    "Vous avez des modifications non enregistrées.\n\n" +
-                    "Voulez-vous quitter sans enregistrer ?",
+                    "Des opérations ne sont pas enregistrées.\n" +
+                    "Voulez-vous vraiment quitter sans enregistrer ?",
                     "Confirmation de fermeture",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning,
-                    MessageBoxDefaultButton.Button2
-                );
+                    MessageBoxDefaultButton.Button2);
 
                 // Annule la fermeture si l'utilisateur refuse.
-                if (resultat == DialogResult.No)
+                if (resultat != DialogResult.Yes)
                 {
                     e.Cancel = true;
                 }
@@ -1652,24 +1695,16 @@ namespace GestionEntreprise
 
         private async void btnEnregistrer_Click(object sender, EventArgs e)
         {
+
             // Empêche plusieurs opérations simultanées.
             if (chargementEnCours)
                 return;
 
-            // Vérifie si aucune modification n'est en attente.
-            if (departementsAjoutes.Count == 0 &&
-                employesAjoutes.Count == 0 &&
-                projetsAjoutes.Count == 0 &&
-                rolesAjoutes.Count == 0 &&
-                employesProjetsAjoutes.Count == 0 &&
-                departementsModifies.Count == 0 &&
-                employesModifies.Count == 0 &&
-                projetsModifies.Count == 0 &&
-                rolesModifies.Count == 0 &&
-                employesProjetsModifies.Count == 0)
+            // Vérifie si aucune opération n'est en attente.
+            if (!OperationsEnAttente())
             {
                 MessageBox.Show(
-                    "Aucune modification à enregistrer.",
+                    "Aucune opération à enregistrer.",
                     "Information",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -1707,81 +1742,6 @@ namespace GestionEntreprise
                 using (var db = new ApplicationDbContext(options))
                 {
                     // ENREGISTREMENT DES DÉPARTEMENTS
-
-                    var nouveauxDepartements = departementsAjoutes
-                        .Select(d => new Departement
-                        {
-                            NomDepartement = d.NomDepartement
-                        })
-                        .ToList();
-
-                    // Vérifie une dernière fois les départements.
-                    foreach (var departement in departementsAjoutes)
-                    {
-                        bool existe = await db.Departements.AnyAsync(d =>
-                            d.NomDepartement.ToLower() ==
-                            departement.NomDepartement.ToLower());
-
-                        if (existe)
-                        {
-                            throw new InvalidOperationException(
-                                "Le département existe déjà : " +
-                                departement.NomDepartement);
-                        }
-                    }
-
-                    // Vérifie une dernière fois les employés.
-                    foreach (var employe in employesAjoutes)
-                    {
-                        bool existe = await db.Employes.AnyAsync(e =>
-                            e.Prenom.ToLower() == employe.Prenom.ToLower() &&
-                            e.Nom.ToLower() == employe.Nom.ToLower());
-
-                        if (existe)
-                        {
-                            throw new InvalidOperationException(
-                                "Cet employé existe déjà : " +
-                                employe.Prenom + " " + employe.Nom);
-                        }
-
-                        // Vérifie l'existence du département sélectionné.
-                        if (employe.IdDepartement.HasValue)
-                        {
-                            bool departementExiste =
-                                await db.Departements.AnyAsync(d =>
-                                    d.IdDepartement == employe.IdDepartement);
-
-                            if (!departementExiste)
-                            {
-                                throw new InvalidOperationException(
-                                    "Le département sélectionné n'existe plus.");
-                            }
-                        }
-                    }
-                    // Vérifie chaque projet avant son enregistrement.
-                    foreach (var projet in projetsAjoutes)
-                    {
-                        // Vérifie si le nom existe déjà dans PostgreSQL.
-                        bool existe = await db.Projets.AnyAsync(p =>
-                            p.NomProjet.ToLower() ==
-                            projet.NomProjet.ToLower());
-
-                        // Refuse l'enregistrement en cas de doublon.
-                        if (existe)
-                        {
-                            throw new InvalidOperationException(
-                                "Ce projet existe déjà : " + projet.NomProjet);
-                        }
-
-                        // Vérifie la cohérence des dates.
-                        if (projet.DateFin.HasValue &&
-                            projet.DateFin.Value < projet.DateDebut)
-                        {
-                            throw new InvalidOperationException(
-                                "Dates invalides pour le projet : " +
-                                projet.NomProjet);
-                        }
-                    }
 
                     // ==========================================
                     // VALIDATION DES RÔLES
@@ -1853,7 +1813,15 @@ namespace GestionEntreprise
                             );
                         }
                     }
-                    // Prépare l'insertion des départements.
+                    // Prépare les nouveaux départements.
+                    var nouveauxDepartements = departementsAjoutes
+                        .Select(d => new Departement
+                        {
+                            NomDepartement = d.NomDepartement
+                        })
+                        .ToList();
+
+                    // Ajoute les nouveaux départements.
                     db.Departements.AddRange(nouveauxDepartements);
 
 
@@ -2160,6 +2128,170 @@ namespace GestionEntreprise
                         // Actualise uniquement le rôle de l'association.
                         association.IdRole = associationModifiee.IdRole;
                     }
+                    // ==========================================
+                    // SUPPRESSION DES ASSOCIATIONS
+                    // ==========================================
+
+                    // Parcourt les associations à supprimer.
+                    foreach (var associationSupprimee in employesProjetsSupprimes)
+                    {
+                        // Recherche l'association avec sa clé primaire composée.
+                        var association = await db.EmployesProjets.FindAsync(
+                            associationSupprimee.IdEmploye,
+                            associationSupprimee.IdProjet);
+
+                        // Vérifie si l'association existe toujours.
+                        if (association == null)
+                        {
+                            throw new InvalidOperationException(
+                                "L'association à supprimer n'existe plus.");
+                        }
+
+                        // Prépare la suppression.
+                        db.EmployesProjets.Remove(association);
+                    }
+                    // ==========================================
+                    // SUPPRESSION DES EMPLOYÉS
+                    // ==========================================
+
+                    // Parcourt les employés à supprimer.
+                    foreach (var employeSupprime in employesSupprimes)
+                    {
+                        // Recherche l'employé dans PostgreSQL.
+                        var employe = await db.Employes.FindAsync(
+                            employeSupprime.IdEmploye);
+
+                        // Vérifie si l'employé existe toujours.
+                        if (employe == null)
+                        {
+                            throw new InvalidOperationException(
+                                "L'employé à supprimer n'existe plus.");
+                        }
+
+                        // Vérifie les dépendances dans PostgreSQL.
+                        bool utilise = await db.EmployesProjets.AnyAsync(ep =>
+                            ep.IdEmploye == employeSupprime.IdEmploye);
+
+                        // Vérifie également les associations en attente.
+                        if (utilise || employesProjetsAjoutes.Any(ep =>
+                            ep.IdEmploye == employeSupprime.IdEmploye))
+                        {
+                            throw new InvalidOperationException(
+                                "Impossible de supprimer cet employé : " +
+                                "il participe à un projet.");
+                        }
+
+                        // Prépare la suppression.
+                        db.Employes.Remove(employe);
+                    }
+                    // ==========================================
+                    // SUPPRESSION DES PROJETS
+                    // ==========================================
+
+                    // Parcourt les projets à supprimer.
+                    foreach (var projetSupprime in projetsSupprimes)
+                    {
+                        // Recherche le projet dans PostgreSQL.
+                        var projet = await db.Projets.FindAsync(
+                            projetSupprime.IdProjet);
+
+                        // Vérifie si le projet existe toujours.
+                        if (projet == null)
+                        {
+                            throw new InvalidOperationException(
+                                "Le projet à supprimer n'existe plus.");
+                        }
+
+                        // Vérifie les dépendances dans PostgreSQL.
+                        bool utilise = await db.EmployesProjets.AnyAsync(ep =>
+                            ep.IdProjet == projetSupprime.IdProjet);
+
+                        // Vérifie également les associations en attente.
+                        if (utilise || employesProjetsAjoutes.Any(ep =>
+                            ep.IdProjet == projetSupprime.IdProjet))
+                        {
+                            throw new InvalidOperationException(
+                                "Impossible de supprimer ce projet : " +
+                                "des employés y sont associés.");
+                        }
+
+                        // Prépare la suppression.
+                        db.Projets.Remove(projet);
+                    }
+                    // ==========================================
+                    // SUPPRESSION DES RÔLES
+                    // ==========================================
+
+                    // Parcourt les rôles à supprimer.
+                    foreach (var roleSupprime in rolesSupprimes)
+                    {
+                        // Recherche le rôle dans PostgreSQL.
+                        var role = await db.Roles.FindAsync(
+                            roleSupprime.IdRole);
+
+                        // Vérifie si le rôle existe toujours.
+                        if (role == null)
+                        {
+                            throw new InvalidOperationException(
+                                "Le rôle à supprimer n'existe plus.");
+                        }
+
+                        // Vérifie les dépendances dans PostgreSQL.
+                        bool utilise = await db.EmployesProjets.AnyAsync(ep =>
+                            ep.IdRole == roleSupprime.IdRole);
+
+                        // Vérifie les ajouts et modifications en attente.
+                        if (utilise ||
+                            employesProjetsAjoutes.Any(ep =>
+                                ep.IdRole == roleSupprime.IdRole) ||
+                            employesProjetsModifies.Any(ep =>
+                                ep.IdRole == roleSupprime.IdRole))
+                        {
+                            throw new InvalidOperationException(
+                                "Impossible de supprimer ce rôle : " +
+                                "il est utilisé dans une association.");
+                        }
+
+                        // Prépare la suppression.
+                        db.Roles.Remove(role);
+                    }
+                    // ==========================================
+                    // SUPPRESSION DES DÉPARTEMENTS
+                    // ==========================================
+
+                    // Parcourt les départements à supprimer.
+                    foreach (var departementSupprime in departementsSupprimes)
+                    {
+                        // Recherche le département dans PostgreSQL.
+                        var departement = await db.Departements.FindAsync(
+                            departementSupprime.IdDepartement);
+
+                        // Vérifie si le département existe toujours.
+                        if (departement == null)
+                        {
+                            throw new InvalidOperationException(
+                                "Le département à supprimer n'existe plus.");
+                        }
+
+                        // Vérifie les dépendances dans PostgreSQL.
+                        bool utilise = await db.Employes.AnyAsync(e =>
+                            e.IdDepartement == departementSupprime.IdDepartement);
+
+                        // Vérifie les ajouts et modifications en attente.
+                        if (utilise ||
+                            employesAjoutes.Any(e =>
+                                e.IdDepartement == departementSupprime.IdDepartement) ||
+                            employesModifies.Any(e =>
+                                e.IdDepartement == departementSupprime.IdDepartement))
+                        {
+                            throw new InvalidOperationException(
+                                "Impossible de supprimer ce département : " +
+                                "des employés y sont associés.");
+                        }
+
+                        // Prépare la suppression.
+                        db.Departements.Remove(departement);
+                    }
 
                     // ENREGISTREMENT DANS POSTGRESQL
 
@@ -2183,6 +2315,13 @@ namespace GestionEntreprise
                 projetsModifies.Clear();
                 rolesModifies.Clear();
                 employesProjetsModifies.Clear();
+
+                // Vide les listes des suppressions.
+                departementsSupprimes.Clear();
+                employesSupprimes.Clear();
+                projetsSupprimes.Clear();
+                rolesSupprimes.Clear();
+                employesProjetsSupprimes.Clear();
 
                 // Informe l'utilisateur.
                 lblChargement.Text = "Enregistrement réussi";
@@ -2230,6 +2369,70 @@ namespace GestionEntreprise
             }
         }
 
+        // ==========================================
+        // VÉRIFICATION DES DÉPENDANCES DU DÉPARTEMENT
+        // ==========================================
+
+        private async Task<bool> DepartementUtiliseAsync(int idDepartement)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si le département possède des employés.
+                return await db.Employes.AnyAsync(e =>
+                    e.IdDepartement == idDepartement);
+            }
+        }
+        // ==========================================
+        // VÉRIFICATION DES DÉPENDANCES DE L'EMPLOYÉ
+        // ==========================================
+
+        private async Task<bool> EmployeUtiliseAsync(int idEmploye)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si l'employé participe à un projet.
+                return await db.EmployesProjets.AnyAsync(ep =>
+                    ep.IdEmploye == idEmploye);
+            }
+        }
+        // ==========================================
+        // VÉRIFICATION DES DÉPENDANCES DU PROJET
+        // ==========================================
+
+        private async Task<bool> ProjetUtiliseAsync(int idProjet)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si des employés participent au projet.
+                return await db.EmployesProjets.AnyAsync(ep =>
+                    ep.IdProjet == idProjet);
+            }
+        }
+        // ==========================================
+        // VÉRIFICATION DES DÉPENDANCES DU RÔLE
+        // ==========================================
+
+        private async Task<bool> RoleUtiliseAsync(int idRole)
+        {
+            var options =
+                new DbContextOptionsBuilder<ApplicationDbContext>().Options;
+
+            using (var db = new ApplicationDbContext(options))
+            {
+                // Vérifie si le rôle est utilisé dans une association.
+                return await db.EmployesProjets.AnyAsync(ep =>
+                    ep.IdRole == idRole);
+            }
+        }
         private async void btnModifier_Click(object sender, EventArgs e)
         {
             // Empêche plusieurs opérations simultanées.
@@ -2616,6 +2819,7 @@ namespace GestionEntreprise
                 }
 
 
+
                 // ==========================================
                 // ACTUALISATION DE L'AFFICHAGE
                 // ==========================================
@@ -2657,6 +2861,299 @@ namespace GestionEntreprise
                 // Affiche le nombre de modifications en attente.
                 lblChargement.Text =
                     "Modifications en attente : " + totalModifications;
+            }
+        }
+
+        // ==========================================
+        // RETIRER UN ENREGISTREMENT DE L'AFFICHAGE
+        // ==========================================
+
+        private void RetirerEnregistrementAffichage<T>(T enregistrement)
+        {
+            // Récupère la liste actuellement affichée.
+            if (dgvDonnees.DataSource is List<T> donnees)
+            {
+                // Mémorise la position sélectionnée.
+                int position = dgvDonnees.CurrentRow?.Index ?? 0;
+
+                // Retire l'enregistrement de la liste.
+                donnees.Remove(enregistrement);
+
+                // Actualise la source de données.
+                dgvDonnees.DataSource = null;
+                dgvDonnees.DataSource = donnees;
+
+                // Masque la propriété de navigation des employés.
+                if (dgvDonnees.Columns.Contains("Departement"))
+                {
+                    dgvDonnees.Columns["Departement"].Visible = false;
+                }
+
+                // Masque les propriétés de navigation des associations.
+                if (tableActuelle == "employes_projets")
+                {
+                    if (dgvDonnees.Columns.Contains("Employe"))
+                        dgvDonnees.Columns["Employe"].Visible = false;
+
+                    if (dgvDonnees.Columns.Contains("Projet"))
+                        dgvDonnees.Columns["Projet"].Visible = false;
+
+                    if (dgvDonnees.Columns.Contains("Role"))
+                        dgvDonnees.Columns["Role"].Visible = false;
+                }
+
+                // Sélectionne un autre enregistrement.
+                if (donnees.Count > 0)
+                {
+                    SelectionnerEnregistrement(
+                        Math.Min(position, donnees.Count - 1));
+                }
+            }
+        }
+
+        private async void btnSupprimer_Click(object sender, EventArgs e)
+        {
+            // Empêche plusieurs opérations simultanées.
+            if (chargementEnCours)
+                return;
+
+            // Vérifie si un enregistrement est sélectionné.
+            if (dgvDonnees.CurrentRow == null)
+            {
+                MessageBox.Show("Veuillez sélectionner un enregistrement.");
+                return;
+            }
+
+            // Récupère l'enregistrement sélectionné.
+            object? selection = dgvDonnees.CurrentRow.DataBoundItem;
+
+            try
+            {
+                // Active l'indicateur de chargement.
+                chargementEnCours = true;
+                pnlMenu.Enabled = false;
+                prgChargement.Visible = true;
+
+                // Demande une confirmation.
+                DialogResult resultat = MessageBox.Show(
+                    "Voulez-vous supprimer cet enregistrement ?",
+                    "Confirmation de suppression",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
+
+                if (resultat != DialogResult.Yes)
+                    return;
+
+
+                // ==========================================
+                // SUPPRESSION D'UN DÉPARTEMENT
+                // ==========================================
+
+                if (tableActuelle == "departements" &&
+                    selection is Departement departement)
+                {
+                    // Annule un ajout non enregistré.
+                    if (!departementsAjoutes.Remove(departement))
+                    {
+                        // Vérifie les dépendances.
+                        if (await DepartementUtiliseAsync(
+                            departement.IdDepartement) ||
+
+                            employesAjoutes.Any(e =>
+                                e.IdDepartement == departement.IdDepartement) ||
+
+                            employesModifies.Any(e =>
+                                e.IdDepartement == departement.IdDepartement))
+                        {
+                            MessageBox.Show(
+                                "Ce département est utilisé par des employés.");
+                            return;
+                        }
+
+                        // Annule les modifications précédentes.
+                        departementsModifies.RemoveAll(d =>
+                            d.IdDepartement == departement.IdDepartement);
+
+                        // Ajoute le département aux suppressions.
+                        departementsSupprimes.Add(departement);
+                    }
+
+                    // Actualise le tableau.
+                    RetirerEnregistrementAffichage(departement);
+                }
+
+
+                // ==========================================
+                // SUPPRESSION D'UN EMPLOYÉ
+                // ==========================================
+
+                else if (tableActuelle == "employes" &&
+                         selection is Employe employe)
+                {
+                    // Annule un ajout non enregistré.
+                    if (!employesAjoutes.Remove(employe))
+                    {
+                        // Vérifie les dépendances.
+                        if (await EmployeUtiliseAsync(employe.IdEmploye) ||
+
+                            employesProjetsAjoutes.Any(ep =>
+                                ep.IdEmploye == employe.IdEmploye))
+                        {
+                            MessageBox.Show(
+                                "Cet employé participe à un ou plusieurs projets.");
+                            return;
+                        }
+
+                        // Annule les modifications précédentes.
+                        employesModifies.RemoveAll(e =>
+                            e.IdEmploye == employe.IdEmploye);
+
+                        // Ajoute l'employé aux suppressions.
+                        employesSupprimes.Add(employe);
+                    }
+
+                    // Actualise le tableau.
+                    RetirerEnregistrementAffichage(employe);
+                }
+
+
+                // ==========================================
+                // SUPPRESSION D'UN PROJET
+                // ==========================================
+
+                else if (tableActuelle == "projets" &&
+                         selection is Projet projet)
+                {
+                    // Annule un ajout non enregistré.
+                    if (!projetsAjoutes.Remove(projet))
+                    {
+                        // Vérifie les dépendances.
+                        if (await ProjetUtiliseAsync(projet.IdProjet) ||
+
+                            employesProjetsAjoutes.Any(ep =>
+                                ep.IdProjet == projet.IdProjet))
+                        {
+                            MessageBox.Show(
+                                "Des employés sont associés à ce projet.");
+                            return;
+                        }
+
+                        // Annule les modifications précédentes.
+                        projetsModifies.RemoveAll(p =>
+                            p.IdProjet == projet.IdProjet);
+
+                        // Ajoute le projet aux suppressions.
+                        projetsSupprimes.Add(projet);
+                    }
+
+                    // Actualise le tableau.
+                    RetirerEnregistrementAffichage(projet);
+                }
+
+
+                // ==========================================
+                // SUPPRESSION D'UN RÔLE
+                // ==========================================
+
+                else if (tableActuelle == "roles" &&
+                         selection is Role role)
+                {
+                    // Annule un ajout non enregistré.
+                    if (!rolesAjoutes.Remove(role))
+                    {
+                        // Vérifie les dépendances.
+                        if (await RoleUtiliseAsync(role.IdRole) ||
+
+                            employesProjetsAjoutes.Any(ep =>
+                                ep.IdRole == role.IdRole) ||
+
+                            employesProjetsModifies.Any(ep =>
+                                ep.IdRole == role.IdRole))
+                        {
+                            MessageBox.Show(
+                                "Ce rôle est utilisé dans une association.");
+                            return;
+                        }
+
+                        // Annule les modifications précédentes.
+                        rolesModifies.RemoveAll(r =>
+                            r.IdRole == role.IdRole);
+
+                        // Ajoute le rôle aux suppressions.
+                        rolesSupprimes.Add(role);
+                    }
+
+                    // Actualise le tableau.
+                    RetirerEnregistrementAffichage(role);
+                }
+
+
+                // ==========================================
+                // SUPPRESSION D'UNE ASSOCIATION
+                // ==========================================
+
+                else if (tableActuelle == "employes_projets" &&
+                         selection is EmployeProjet association)
+                {
+                    // Annule un ajout non enregistré.
+                    if (!employesProjetsAjoutes.Remove(association))
+                    {
+                        // Annule les modifications précédentes.
+                        employesProjetsModifies.RemoveAll(ep =>
+                            ep.IdEmploye == association.IdEmploye &&
+                            ep.IdProjet == association.IdProjet);
+
+                        // Ajoute l'association aux suppressions.
+                        employesProjetsSupprimes.Add(association);
+                    }
+
+                    // Actualise le tableau.
+                    RetirerEnregistrementAffichage(association);
+                }
+
+                else
+                {
+                    // Interdit la suppression depuis les relations.
+                    MessageBox.Show(
+                        "Veuillez sélectionner une table modifiable.");
+                    return;
+                }
+
+                // Informe l'utilisateur.
+                MessageBox.Show(
+                    "Opération effectuée temporairement.",
+                    "Suppression",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                // Affiche les erreurs rencontrées.
+                MessageBox.Show(
+                    ex.Message,
+                    "Erreur de suppression",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                // Rétablit le fonctionnement de l'interface.
+                chargementEnCours = false;
+                pnlMenu.Enabled = true;
+                prgChargement.Visible = false;
+
+                // Calcule le nombre de suppressions en attente.
+                int totalSuppressions =
+                    departementsSupprimes.Count +
+                    employesSupprimes.Count +
+                    projetsSupprimes.Count +
+                    rolesSupprimes.Count +
+                    employesProjetsSupprimes.Count;
+
+                // Actualise le message.
+                lblChargement.Text =
+                    "Suppressions en attente : " + totalSuppressions;
             }
         }
     }
