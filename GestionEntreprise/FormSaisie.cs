@@ -49,6 +49,9 @@ namespace GestionEntreprise
         // Indique si un salaire doit être renseigné.
         private CheckBox chkSalaire = new CheckBox();
 
+        // Champ permettant d'afficher l'identifiant du département.
+        private TextBox txtIdDepartement = new TextBox();
+
         // ==========================================
         // CHAMPS DE SAISIE DES PROJETS
         // ==========================================
@@ -129,6 +132,26 @@ namespace GestionEntreprise
                 Shown += async (sender, e) =>
                     await ChargerEmployesProjetsAsync();
             }
+        }
+
+        // Constructeur permettant de modifier un département existant.
+        public FormSaisie(Departement departement)
+            : this("departements")
+        {
+            // Modifier le titre du formulaire.
+            lblTitre.Text = "Modifier : Département";
+
+            // Afficher l'identifiant actuel du département.
+            txtIdDepartement.Text = departement.IdDepartement.ToString();
+
+            // Empêcher la modification de l'identifiant.
+            txtIdDepartement.ReadOnly = true;
+
+            // Afficher le nom actuel du département.
+            txtNomDepartement.Text = departement.NomDepartement;
+
+            // Modifier le texte du bouton de validation.
+            btnValider.Text = "Valider";
         }
 
         // ==========================================
@@ -464,6 +487,12 @@ namespace GestionEntreprise
                     // Ajoute les deux champs au formulaire.
                     AjouterChamp("Identifiant :", txtIdentifiant);
                     AjouterChamp("Nom du département :", txtNomDepartement);
+
+                    // Afficher un identifiant automatique lors de l'ajout.
+                    txtIdDepartement.Text = "Automatique";
+
+                    // Empêcher la modification de la clé primaire.
+                    txtIdDepartement.ReadOnly = true;
 
                     break;
 

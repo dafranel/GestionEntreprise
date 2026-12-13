@@ -39,6 +39,21 @@ namespace GestionEntreprise
         // Liste des associations en attente d'enregistrement.
         private List<EmployeProjet> employesProjetsAjoutes = new List<EmployeProjet>();
 
+        // Liste des départements modifiés.
+        private List<Departement> departementsModifies = new List<Departement>();
+
+        // Liste des employés modifiés.
+        private List<Employe> employesModifies = new List<Employe>();
+
+        // Liste des projets modifiés.
+        private List<Projet> projetsModifies = new List<Projet>();
+
+        // Liste des rôles modifiés.
+        private List<Role> rolesModifies = new List<Role>();
+
+        // Liste des associations modifiées.
+        private List<EmployeProjet> employesProjetsModifies = new List<EmployeProjet>();
+
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
 
@@ -1584,14 +1599,18 @@ namespace GestionEntreprise
                 employesAjoutes.Count == 0 &&
                 projetsAjoutes.Count == 0 &&
                 rolesAjoutes.Count == 0 &&
-                employesProjetsAjoutes.Count == 0)
+                employesProjetsAjoutes.Count == 0 &&
+                departementsModifies.Count == 0 &&
+                employesModifies.Count == 0 &&
+                projetsModifies.Count == 0 &&
+                rolesModifies.Count == 0 &&
+                employesProjetsModifies.Count == 0)
             {
                 MessageBox.Show(
                     "Aucune modification à enregistrer.",
                     "Information",
                     MessageBoxButtons.OK,
-                    MessageBoxIcon.Information
-                );
+                    MessageBoxIcon.Information);
 
                 return;
             }
@@ -1832,6 +1851,46 @@ namespace GestionEntreprise
 
                     // Ajoute les associations au contexte Entity Framework.
                     db.EmployesProjets.AddRange(nouvellesAssociations);
+                    // Parcourt les départements modifiés.
+                    foreach (var departementModifie in departementsModifies)
+                    {
+                        // Recherche le département dans la base de données.
+                        var departement = await db.Departements.FindAsync(
+                            departementModifie.IdDepartement);
+
+                        // Vérifie si le département existe toujours.
+                        if (departement == null)
+                        {
+                            throw new InvalidOperationException(
+                                "Le département sélectionné n'existe plus.");
+                        }
+
+                        // Vérifie si le nouveau nom est déjà utilisé.
+                        bool existe = await db.Departements.AnyAsync(d =>
+                            d.IdDepartement != departementModifie.IdDepartement &&
+                            d.NomDepartement.ToLower() ==
+                            departementModifie.NomDepartement.ToLower());
+
+                        if (existe)
+                        {
+                            throw new InvalidOperationException(
+                                "Ce nom de département existe déjà.");
+                        }
+
+                        // Vérifie les conflits avec les ajouts en attente.
+                        if (departementsAjoutes.Any(d =>
+                            d.NomDepartement.Equals(
+                                departementModifie.NomDepartement,
+                                StringComparison.OrdinalIgnoreCase)))
+                        {
+                            throw new InvalidOperationException(
+                                "Ce nom est déjà utilisé dans un ajout en attente.");
+                        }
+
+                        // Modifie uniquement le nom du département.
+                        departement.NomDepartement =
+                            departementModifie.NomDepartement;
+                    }
 
                     // ENREGISTREMENT DANS POSTGRESQL
 
@@ -1844,6 +1903,8 @@ namespace GestionEntreprise
                 projetsAjoutes.Clear();
                 rolesAjoutes.Clear();
                 employesProjetsAjoutes.Clear();
+                // Vide la liste des départements modifiés.
+                departementsModifies.Clear();
 
                 // Informe l'utilisateur.
                 lblChargement.Text = "Enregistrement réussi";
@@ -1891,6 +1952,78 @@ namespace GestionEntreprise
             }
         }
 
+        private void btnModifier_Click(object sender, EventArgs e)
+        {
+            // Empêcher la modification pendant un chargement.
+            if (chargementEnCours)
+                return;
 
+            // Vérifier la table sélectionnée.
+            if (tableActuelle != "departements")
+            {
+                MessageBox.Show("Veuillez sélectionner la table Départements.");
+                return;
+            }
+
+            // Récupérer le département sélectionné.
+            if (dgvDonnees.CurrentRow?.DataBoundItem is not Departement departement)
+            {
+                MessageBox.Show("Veuillez sélectionner un département.");
+                return;
+            }
+
+            // Vérifier que le département est déjà enregistré.
+            if (departement.IdDepartement == 0)
+            {
+                MessageBox.Show("Veuillez d'abord enregistrer ce département.");
+                return;
+            }
+
+            // Ouvrir le formulaire de modification.
+            using (FormSaisie formulaire = new FormSaisie(departement))
+            {
+                // Vérifier si l'utilisateur a validé.
+                if (formulaire.ShowDialog(this) == DialogResult.OK)
+                {
+                    // Récupérer le nouveau nom du département.
+                    string nouveauNom = formulaire.NomDepartement;
+
+                    // Vérifier si le nom a réellement changé.
+                    if (departement.NomDepartement == nouveauNom)
+                        return;
+
+                    // Créer une copie du département modifié.
+                    Departement departementModifie = new Departement
+                    {
+                        IdDepartement = departement.IdDepartement,
+                        NomDepartement = nouveauNom
+                    };
+
+                    // Retirer une éventuelle modification précédente.
+                    departementsModifies.RemoveAll(d =>
+                        d.IdDepartement == departement.IdDepartement);
+
+                    // Ajouter le département à la liste des modifications.
+                    departementsModifies.Add(departementModifie);
+
+                    // Actualiser le nom dans le tableau.
+                    departement.NomDepartement = nouveauNom;
+
+                    // Actualiser l'affichage.
+                    dgvDonnees.Refresh();
+
+                    // Afficher le nombre de modifications en attente.
+                    lblChargement.Text = "Modifications en attente : "
+                        + departementsModifies.Count;
+
+                    // Informer l'utilisateur.
+                    MessageBox.Show(
+                        "Département modifié temporairement.",
+                        "Modification réussie",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+            }
+        }
     }
 }
