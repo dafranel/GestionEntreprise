@@ -238,7 +238,7 @@
             // 
             // btnEnregistrer
             // 
-            btnEnregistrer.BackColor = Color.Linen;
+            btnEnregistrer.BackColor = Color.SpringGreen;
             btnEnregistrer.FlatStyle = FlatStyle.Flat;
             btnEnregistrer.ForeColor = Color.MidnightBlue;
             btnEnregistrer.Location = new Point(618, 16);
@@ -251,7 +251,7 @@
             // 
             // btnSupprimer
             // 
-            btnSupprimer.BackColor = Color.Linen;
+            btnSupprimer.BackColor = Color.Firebrick;
             btnSupprimer.FlatStyle = FlatStyle.Flat;
             btnSupprimer.ForeColor = Color.MidnightBlue;
             btnSupprimer.Location = new Point(423, 16);
@@ -264,7 +264,7 @@
             // 
             // btnModifier
             // 
-            btnModifier.BackColor = Color.Linen;
+            btnModifier.BackColor = Color.Snow;
             btnModifier.FlatStyle = FlatStyle.Flat;
             btnModifier.ForeColor = Color.MidnightBlue;
             btnModifier.Location = new Point(211, 16);
@@ -277,7 +277,7 @@
             // 
             // btnAjouter
             // 
-            btnAjouter.BackColor = Color.Linen;
+            btnAjouter.BackColor = Color.SeaGreen;
             btnAjouter.FlatStyle = FlatStyle.Flat;
             btnAjouter.ForeColor = Color.MidnightBlue;
             btnAjouter.Location = new Point(15, 16);
@@ -305,7 +305,8 @@
             dataGridViewCellStyle1.SelectionForeColor = SystemColors.ButtonHighlight;
             dataGridViewCellStyle1.WrapMode = DataGridViewTriState.True;
             dgvDonnees.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle1;
-            dgvDonnees.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            dgvDonnees.ColumnHeadersHeight = 35;
+            dgvDonnees.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             dataGridViewCellStyle2.Alignment = DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle2.BackColor = SystemColors.ActiveCaption;
             dataGridViewCellStyle2.Font = new Font("Segoe UI", 10F);
@@ -314,15 +315,16 @@
             dataGridViewCellStyle2.SelectionForeColor = SystemColors.HighlightText;
             dataGridViewCellStyle2.WrapMode = DataGridViewTriState.False;
             dgvDonnees.DefaultCellStyle = dataGridViewCellStyle2;
+            dgvDonnees.Dock = DockStyle.Fill;
             dgvDonnees.GridColor = SystemColors.Highlight;
-            dgvDonnees.Location = new Point(331, 114);
+            dgvDonnees.Location = new Point(300, 0);
             dgvDonnees.MultiSelect = false;
             dgvDonnees.Name = "dgvDonnees";
             dgvDonnees.ReadOnly = true;
             dgvDonnees.RowHeadersVisible = false;
             dgvDonnees.RowHeadersWidth = 62;
             dgvDonnees.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            dgvDonnees.Size = new Size(818, 486);
+            dgvDonnees.Size = new Size(886, 917);
             dgvDonnees.TabIndex = 8;
             // 
             // panel1
@@ -332,9 +334,10 @@
             panel1.Controls.Add(btnSupprimer);
             panel1.Controls.Add(btnAjouter);
             panel1.Controls.Add(btnEnregistrer);
-            panel1.Location = new Point(331, 20);
+            panel1.Dock = DockStyle.Top;
+            panel1.Location = new Point(300, 0);
             panel1.Name = "panel1";
-            panel1.Size = new Size(818, 78);
+            panel1.Size = new Size(886, 66);
             panel1.TabIndex = 9;
             // 
             // panel2
@@ -349,9 +352,10 @@
             panel2.Controls.Add(btnBlocPrecedent);
             panel2.Controls.Add(btnPrecedent);
             panel2.Controls.Add(btnPremierBloc);
-            panel2.Location = new Point(331, 621);
+            panel2.Dock = DockStyle.Bottom;
+            panel2.Location = new Point(300, 798);
             panel2.Name = "panel2";
-            panel2.Size = new Size(818, 119);
+            panel2.Size = new Size(886, 119);
             panel2.TabIndex = 10;
             // 
             // lblChargement
@@ -367,7 +371,7 @@
             // prgChargement
             // 
             prgChargement.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-            prgChargement.Location = new Point(653, 72);
+            prgChargement.Location = new Point(721, 72);
             prgChargement.Name = "prgChargement";
             prgChargement.Size = new Size(150, 34);
             prgChargement.Style = ProgressBarStyle.Marquee;

@@ -1,12 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+﻿using System.Data;
 using GestionEntreprise.Donnees;
 using GestionEntreprise.Models;
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +8,8 @@ namespace GestionEntreprise
 {
     public partial class FormSaisie : Form
     {
-        // ==========================================
+
         // 1. VARIABLES
-        // ==========================================
 
         // Mémorise le nom de la table sélectionnée.
         private string tableActuelle = "";
@@ -67,16 +58,12 @@ namespace GestionEntreprise
         // Mémorise le département actuel de l'employé.
         private int? idDepartementActuel = null;
 
-        // ==========================================
         // CHAMPS DE SAISIE DES PROJETS
-        // ==========================================
 
         // Champ permettant de saisir le nom du projet.
         private TextBox txtNomProjet = new TextBox();
 
-        // ==========================================
         // CHAMPS DE SAISIE DES EMPLOYÉS-PROJETS
-        // ==========================================
 
         // Permet de sélectionner un employé.
         private ComboBox cbEmploye = new ComboBox();
@@ -93,13 +80,10 @@ namespace GestionEntreprise
         // Champ permettant de sélectionner la date de fin.
         private DateTimePicker dtpDateFin = new DateTimePicker();
 
-        // ==========================================
         // CHAMPS DE SAISIE DES RÔLES
-        // ==========================================
 
         // Champ permettant de saisir le nom du rôle.
         private TextBox txtNomRole = new TextBox();
-
 
         // Permet à Form1 de récupérer le nom du département saisi.
         public string NomDepartement
@@ -110,10 +94,7 @@ namespace GestionEntreprise
             }
         }
 
-
-        // ==========================================
         // 2. CONSTRUCTEURS
-        // ==========================================
 
         public FormSaisie()
         {
@@ -284,9 +265,7 @@ namespace GestionEntreprise
             btnValider.Text = "Valider";
         }
 
-        // ==========================================
         // 3. GENERATION DES CHAMPS DE SAISIE
-        // ==========================================
 
         private void AjouterChamp(string titre, Control champ)
         {
@@ -408,6 +387,7 @@ namespace GestionEntreprise
             txtNomRole.MaxLength = 255;
         }
 
+        // Configure les champs de saisie des EMPLOYES.
         private void ConfigurerChampsEmployesProjets()
         {
             // Empêche la saisie manuelle d'un employé.

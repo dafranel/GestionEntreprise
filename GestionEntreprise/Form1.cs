@@ -2,11 +2,6 @@
 using GestionEntreprise.Donnees;
 using GestionEntreprise.Models;
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows.Forms;
 using GestionEntreprise.Validations;
 
 namespace GestionEntreprise
@@ -55,29 +50,22 @@ namespace GestionEntreprise
         // Liste des associations modifiées.
         private List<EmployeProjet> employesProjetsModifies = new List<EmployeProjet>();
 
-        // ==========================================
         // LISTES DES SUPPRESSIONS EN ATTENTE
-        // ==========================================
 
         // Départements à supprimer.
-        private List<Departement> departementsSupprimes =
-            new List<Departement>();
+        private List<Departement> departementsSupprimes = new List<Departement>();
 
         // Employés à supprimer.
-        private List<Employe> employesSupprimes =
-            new List<Employe>();
+        private List<Employe> employesSupprimes = new List<Employe>();
 
         // Projets à supprimer.
-        private List<Projet> projetsSupprimes =
-            new List<Projet>();
+        private List<Projet> projetsSupprimes = new List<Projet>();
 
         // Rôles à supprimer.
-        private List<Role> rolesSupprimes =
-            new List<Role>();
+        private List<Role> rolesSupprimes = new List<Role>();
 
         // Associations à supprimer.
-        private List<EmployeProjet> employesProjetsSupprimes =
-            new List<EmployeProjet>();
+        private List<EmployeProjet> employesProjetsSupprimes = new List<EmployeProjet>();
 
         // Nombre maximal d'enregistrements par bloc.
         private const int tailleBloc = 10000;
@@ -97,16 +85,36 @@ namespace GestionEntreprise
         // dans chaque bouton de navigation.
         private Func<Task>? rechargerDonnees;
 
-
         //  CONSTRUCTEUR
-
-
-        public Form1()
+public Form1()
         {
             InitializeComponent();
 
+            // Configuration du redimensionnement.
+            pnlMenu.Dock = DockStyle.Left;
+            panel1.Dock = DockStyle.Top;
+            panel2.Dock = DockStyle.Bottom;
+            dgvDonnees.Dock = DockStyle.Fill;
+
+            // Corriger l'ordre des composants.
+            Controls.SetChildIndex(dgvDonnees, 0);
+            Controls.SetChildIndex(panel2, 1);
+            Controls.SetChildIndex(panel1, 2);
+            Controls.SetChildIndex(pnlMenu, 3);
+
             // Afficher les en-têtes des colonnes.
             dgvDonnees.ColumnHeadersVisible = true;
+
+            // Empêcher le redimensionnement des en-têtes.
+            dgvDonnees.ColumnHeadersHeightSizeMode =
+                DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+
+            // Définir la hauteur des en-têtes.
+            dgvDonnees.ColumnHeadersHeight = 35;
+
+            // Ajuster automatiquement la largeur des colonnes.
+            dgvDonnees.AutoSizeColumnsMode =
+                DataGridViewAutoSizeColumnsMode.Fill;
 
             // Générer automatiquement les colonnes.
             dgvDonnees.AutoGenerateColumns = true;
@@ -114,8 +122,27 @@ namespace GestionEntreprise
             // Désactiver le style Windows par défaut.
             dgvDonnees.EnableHeadersVisualStyles = false;
 
-            // Définir la hauteur des en-têtes.
-            dgvDonnees.ColumnHeadersHeight = 35;
+            // Couleur des lignes normales.
+            dgvDonnees.RowsDefaultCellStyle.BackColor = Color.White;
+            dgvDonnees.RowsDefaultCellStyle.ForeColor = Color.Black;
+
+            // Couleur des lignes alternées.
+            dgvDonnees.AlternatingRowsDefaultCellStyle.BackColor = Color.AliceBlue;
+            dgvDonnees.AlternatingRowsDefaultCellStyle.ForeColor = Color.Black;
+
+            // Couleur de la ligne sélectionnée.
+            dgvDonnees.DefaultCellStyle.SelectionBackColor = Color.SteelBlue;
+            dgvDonnees.DefaultCellStyle.SelectionForeColor = Color.White;
+
+            // Couleur des en-têtes.
+            dgvDonnees.ColumnHeadersDefaultCellStyle.BackColor = Color.MidnightBlue;
+            dgvDonnees.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+
+            // Couleur des bordures.
+            dgvDonnees.GridColor = Color.LightGray;
+
+            // Couleur de l'arrière-plan du tableau.
+            dgvDonnees.BackgroundColor = Color.White;
 
             // Empêcher la modification directe des données.
             dgvDonnees.ReadOnly = true;
@@ -129,11 +156,7 @@ namespace GestionEntreprise
             FormClosing += Form1_FormClosing;
         }
 
-
-
         //  TEST DE CONNEXION À POSTGRESQL
-
-
         private async Task TesterConnexionAsync()
         {
             try
@@ -202,12 +225,8 @@ namespace GestionEntreprise
             }
         }
 
-
         //  MÉTHODE COMMUNE DE CHARGEMENT
-
-
-        private async Task ChargerDonneesAsync<T>(
-            Func<ApplicationDbContext, IQueryable<T>> creerRequete)
+        private async Task ChargerDonneesAsync<T>( Func<ApplicationDbContext, IQueryable<T>> creerRequete)
         {
             // Empêcher plusieurs chargements simultanés.
             if (chargementEnCours)
@@ -276,23 +295,29 @@ namespace GestionEntreprise
                     // Masque la propriété de navigation des employés.
                     if (typeof(T) == typeof(Employe))
                     {
-                        if (dgvDonnees.Columns.Contains("Departement"))
+                        if (dgvDonnees.Columns["Departement"] is DataGridViewColumn colonneDepartement)
                         {
-                            dgvDonnees.Columns["Departement"].Visible = false;
+                            colonneDepartement.Visible = false;
                         }
                     }
 
                     // Masque les propriétés de navigation des associations.
                     if (typeof(T) == typeof(EmployeProjet))
                     {
-                        if (dgvDonnees.Columns.Contains("Employe"))
-                            dgvDonnees.Columns["Employe"].Visible = false;
+                        if (dgvDonnees.Columns["Employe"] is DataGridViewColumn colonneEmploye)
+                        {
+                            colonneEmploye.Visible = false;
+                        }
 
-                        if (dgvDonnees.Columns.Contains("Projet"))
-                            dgvDonnees.Columns["Projet"].Visible = false;
+                        if (dgvDonnees.Columns["Projet"] is DataGridViewColumn colonneProjet)
+                        {
+                            colonneProjet.Visible = false;
+                        }
 
-                        if (dgvDonnees.Columns.Contains("Role"))
-                            dgvDonnees.Columns["Role"].Visible = false;
+                        if (dgvDonnees.Columns["Role"] is DataGridViewColumn colonneRole)
+                        {
+                            colonneRole.Visible = false;
+                        }
                     }
 
                     // Calculer la position du premier enregistrement affiché.
@@ -358,14 +383,11 @@ namespace GestionEntreprise
             }
         }
 
-
-
         //  TABLE DÉPARTEMENTS
-
-
-        private async void btnDepartements_Click(
-            object sender, EventArgs e)
+        private async void btnDepartements_Click( object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnDepartements);
             // Revenir au premier bloc.
             positionActuelle = 0;
 
@@ -379,14 +401,12 @@ namespace GestionEntreprise
                 tableActuelle = "departements";
             }
         }
-
-
-
         //  TABLE EMPLOYÉS
-
-
         private async void btnEmployes_Click(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnEmployes);
+
             // Empêche un nouveau chargement pendant une opération.
             if (chargementEnCours)
                 return;
@@ -412,13 +432,12 @@ namespace GestionEntreprise
             }
         }
 
-
-
         //  TABLE PROJETS
-
-
         private async void btnProjet_Click(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnProjet);
+
             // Empêche plusieurs chargements simultanés.
             if (chargementEnCours)
                 return;
@@ -437,10 +456,12 @@ namespace GestionEntreprise
                 tableActuelle = "projets";
             }
         }
-
-
+        //  TABLE ROLE
         private async void btnRole_Click(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnRole);
+
             // Empêche plusieurs chargements simultanés.
             if (chargementEnCours)
                 return;
@@ -461,19 +482,15 @@ namespace GestionEntreprise
         }
 
         //  TABLE EMPLOYÉS-PROJETS
-
-
-        private void btnEmployesProjets_Click(
-            object sender, EventArgs e)
+        private void btnEmployesProjets_Click( object sender, EventArgs e)
         {
             btnEmployesProjets_Click_1(sender, e);
         }
-
-
         //  RELATION EMPLOYÉS / DÉPARTEMENTS
-
         private async void btnEmployesProjets_Click_1(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnEmployesProjets);
             // Empêche plusieurs chargements simultanés.
             if (chargementEnCours)
                 return;
@@ -506,6 +523,9 @@ namespace GestionEntreprise
         //  RELATION EMPLOYÉS / PROJETS
         private async void btnRelationEmployesProjets_Click_1(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnRelationEmployesProjets);
+
             positionActuelle = 0;
 
             await ChargerDonneesAsync(db => db.EmployesProjets
@@ -529,16 +549,11 @@ namespace GestionEntreprise
                 }));
         }
 
-        // Ancien événement conservé pour le Designer.
-        private void btnRelationEmployesProjets_Click(object sender, EventArgs e)
-        {
-            btnRelationEmployesProjets_Click_1(sender, e);
-        }
-
         // RELATION PROJETS / RÔLES
-
         private async void btnRelationProjetsRoles_Click_1(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnRelationProjetsRoles);
             positionActuelle = 0;
 
             await ChargerDonneesAsync(db => db.EmployesProjets
@@ -571,9 +586,11 @@ namespace GestionEntreprise
         }
 
         // RELATION EMPLOYÉS / DÉPARTEMENTS
-
         private async void btnEmployesDepartements_Click_1(object sender, EventArgs e)
         {
+            //mettre en surbrillance le bouton sélectionné
+            ColorerBouton(btnEmployesDepartements);
+
             // Empêche plusieurs chargements simultanés.
             if (chargementEnCours)
                 return;
@@ -607,7 +624,6 @@ namespace GestionEntreprise
         }
 
         //  AUTRES ÉVÉNEMENTS DU DESIGNER
-
         // Méthode permettant de sélectionner un enregistrement
         // dans le tableau à partir de son index.
         private void SelectionnerEnregistrement(int index)
@@ -628,7 +644,6 @@ namespace GestionEntreprise
             // Faire défiler le tableau jusqu'à la ligne sélectionnée.
             dgvDonnees.FirstDisplayedScrollingRowIndex = index;
         }
-
 
         private async void btnPremierBloc_Click(object sender, EventArgs e)
         {
@@ -1609,10 +1624,7 @@ namespace GestionEntreprise
             }
         }
 
-        // ==========================================
         // VÉRIFICATION DES OPÉRATIONS EN ATTENTE
-        // ==========================================
-
         private bool OperationsEnAttente()
         {
             return
@@ -1639,10 +1651,7 @@ namespace GestionEntreprise
                 employesProjetsSupprimes.Count > 0;
         }
 
-        // ==========================================
         // VÉRIFICATION AVANT LA NAVIGATION
-        // ==========================================
-
         private bool VerifierModificationsEnAttente()
         {
             // Vérifie si des opérations sont en attente.
@@ -1662,12 +1671,7 @@ namespace GestionEntreprise
             // Autorise le changement d'affichage.
             return true;
         }
-
-
-        // ==========================================
         // VÉRIFICATION AVANT LA FERMETURE
-        // ==========================================
-
         private void Form1_FormClosing( object? sender, FormClosingEventArgs e)
         {
             // Empêche la fermeture pendant une opération.
@@ -1695,7 +1699,7 @@ namespace GestionEntreprise
                 }
             }
         }
-
+        // BOUTON ENREGISTREMENT 
         private async void btnEnregistrer_Click(object sender, EventArgs e)
         {
 
@@ -2372,10 +2376,7 @@ namespace GestionEntreprise
             }
         }
 
-        // ==========================================
         // VÉRIFICATION DES DÉPENDANCES DU DÉPARTEMENT
-        // ==========================================
-
         private async Task<bool> DepartementUtiliseAsync(int idDepartement)
         {
             var options =
@@ -2388,10 +2389,8 @@ namespace GestionEntreprise
                     e.IdDepartement == idDepartement);
             }
         }
-        // ==========================================
+       
         // VÉRIFICATION DES DÉPENDANCES DE L'EMPLOYÉ
-        // ==========================================
-
         private async Task<bool> EmployeUtiliseAsync(int idEmploye)
         {
             var options =
@@ -2404,10 +2403,8 @@ namespace GestionEntreprise
                     ep.IdEmploye == idEmploye);
             }
         }
-        // ==========================================
-        // VÉRIFICATION DES DÉPENDANCES DU PROJET
-        // ==========================================
 
+        // VÉRIFICATION DES DÉPENDANCES DU PROJET
         private async Task<bool> ProjetUtiliseAsync(int idProjet)
         {
             var options =
@@ -2420,10 +2417,8 @@ namespace GestionEntreprise
                     ep.IdProjet == idProjet);
             }
         }
-        // ==========================================
-        // VÉRIFICATION DES DÉPENDANCES DU RÔLE
-        // ==========================================
 
+        // VÉRIFICATION DES DÉPENDANCES DU RÔLE
         private async Task<bool> RoleUtiliseAsync(int idRole)
         {
             var options =
@@ -2436,10 +2431,8 @@ namespace GestionEntreprise
                     ep.IdRole == idRole);
             }
         }
-        // ==========================================
-        // VALIDATION AVANT ENREGISTREMENT
-        // ==========================================
 
+        // VALIDATION AVANT ENREGISTREMENT
         private void VerifierDonneesEnAttente()
         {
             // Vérifie les départements.
@@ -2511,6 +2504,7 @@ namespace GestionEntreprise
                     association.IdRole, "Le rôle");
             }
         }
+        //BOUTON MODIFIER
         private async void btnModifier_Click(object sender, EventArgs e)
         {
             // Empêche plusieurs opérations simultanées.
@@ -2942,10 +2936,7 @@ namespace GestionEntreprise
             }
         }
 
-        // ==========================================
         // RETIRER UN ENREGISTREMENT DE L'AFFICHAGE
-        // ==========================================
-
         private void RetirerEnregistrementAffichage<T>(T enregistrement)
         {
             // Récupère la liste actuellement affichée.
@@ -2988,7 +2979,7 @@ namespace GestionEntreprise
                 }
             }
         }
-
+        // BOUTON SUPPRIMER
         private async void btnSupprimer_Click(object sender, EventArgs e)
         {
             // Empêche plusieurs opérations simultanées.
@@ -3249,6 +3240,21 @@ namespace GestionEntreprise
                 lblChargement.Text =
                     "Suppressions en attente : " + totalSuppressions;
             }
+        }
+        // GESTION D'APPARENCE METTRE EN SUBRILLANCE LE BOUTON SELECTIONNE
+        private void ColorerBouton(Button boutonActif)
+        {
+            foreach (Control controle in pnlMenu.Controls)
+            {
+                if (controle is Button bouton)
+                {
+                    bouton.BackColor = Color.LightGray;
+                    bouton.ForeColor = Color.Black;
+                }
+            }
+
+            boutonActif.BackColor = Color.RoyalBlue;
+            boutonActif.ForeColor = Color.White;
         }
     }
 }

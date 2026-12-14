@@ -1,8 +1,8 @@
 
 /*
- * ================================================
+ * 
  * TRAVAIL PRATIQUE 2 - GESTION ENTREPRISE
- * ================================================
+ *
  *
  * Cours : Exploitation de base de données
  * Session : Automne 2026
@@ -34,14 +34,14 @@
  *
  * Cette approche simplifie la gestion des opérations
  * et évite la création et la gestion manuelle
- * de plusieurs threads.
- *
- * Le multithreading n'a pas été retenu, car les
- * opérations principales concernent les entrées
- * et sorties de données plutôt que des calculs
- * complexes nécessitant une exécution parallèle.
- *
- * ================================================
+ de plusieurs threads.
+ 
+  Le multithreading n'a pas été retenu, car les
+  opérations principales concernent les entrées
+  et sorties de données plutôt que des calculs
+  complexes nécessitant une exécution parallèle.
+ 
+
  */
 namespace GestionEntreprise
 {
